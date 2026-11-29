@@ -402,6 +402,32 @@ static void TRenderSetCamera_PSP( const TRenderCamera_PSP* a_pCamera )
 	sceGumLoadIdentity();
 }
 
+static void TRenderLoadWorld_PSP( const TMatrix44& a_rWorld )
+{
+	alignas( 16 ) ScePspFMatrix4 oWorld;
+	const TVector4& rRight = a_rWorld.AsBasisVector4( BASISVECTOR_RIGHT );
+	const TVector4& rUp = a_rWorld.AsBasisVector4( BASISVECTOR_UP );
+	const TVector4& rForward = a_rWorld.AsBasisVector4( BASISVECTOR_FORWARD );
+	const TVector4& rPosition = a_rWorld.GetTranslation();
+	oWorld.x = { rRight.x, rRight.y, rRight.z, rRight.w };
+	oWorld.y = { rUp.x, rUp.y, rUp.z, rUp.w };
+	oWorld.z = { rForward.x, rForward.y, rForward.z, rForward.w };
+	oWorld.w = { rPosition.x, rPosition.y, rPosition.z, rPosition.w };
+	sceGumLoadMatrix( &oWorld );
+}
+
+void TRenderInterface_PSP::BeginWorldModelBatch( const TRenderCamera_PSP& a_rCamera )
+{
+	TRenderSetCamera_PSP( &a_rCamera );
+}
+
+void TRenderInterface_PSP::DrawWorldModel( const TModel_PSP& a_rModel, const TMatrix44& a_rWorld,
+                                          const TRenderMaterial_PSP& a_rMaterial, const T2Texture* a_pTexture )
+{
+	TRenderLoadWorld_PSP( a_rWorld );
+	DrawModelGeometry( a_rModel, a_rMaterial, a_pTexture, 0xffffffff );
+}
+
 void TRenderInterface_PSP::DrawWorldTextureQuad( const T2Texture& a_rTexture, const TVector3 ( &a_rCorners )[ 4 ],
                                                 const TRenderCamera_PSP& a_rCamera )
 {
@@ -473,6 +499,34 @@ void TRenderInterface_PSP::DrawModel(
     TUINT32 a_uiColour
 )
 {
+	TRenderSetCamera_PSP( a_pCamera );
+	const ScePspFVector3 oTranslation = {
+		a_rTransform.aTranslation[ 0 ],
+		a_rTransform.aTranslation[ 1 ],
+		a_rTransform.aTranslation[ 2 ],
+	};
+	const ScePspFVector3 oRotation = {
+		a_rTransform.aRotation[ 0 ],
+		a_rTransform.aRotation[ 1 ],
+		a_rTransform.aRotation[ 2 ],
+	};
+	const TFLOAT fScale = a_rTransform.fScale * a_rModelTransform.fScale;
+	const ScePspFVector3 oScale = { fScale, fScale, fScale };
+	const ScePspFVector3 oCenter = {
+		-a_rModelTransform.aCenter[ 0 ],
+		-a_rModelTransform.aCenter[ 1 ],
+		-a_rModelTransform.aCenter[ 2 ],
+	};
+	sceGumTranslate( &oTranslation );
+	sceGumRotateXYZ( &oRotation );
+	sceGumScale( &oScale );
+	sceGumTranslate( &oCenter );
+	DrawModelGeometry( a_rModel, a_rMaterial, a_pTexture, a_uiColour );
+}
+
+void TRenderInterface_PSP::DrawModelGeometry( const TModel_PSP& a_rModel, const TRenderMaterial_PSP& a_rMaterial,
+                                             const T2Texture* a_pTexture, TUINT32 a_uiColour )
+{
 	const auto& rVertices = a_rModel.GetVertices();
 	const auto& rIndices  = a_rModel.GetIndices();
 	const TBOOL bHasTextureCoordinates = a_rModel.GetFormat() == TMODELFORMAT_PSP_TEXTURE_COLOUR_XYZ;
@@ -505,32 +559,6 @@ void TRenderInterface_PSP::DrawModel(
 	TRenderSetAlphaMode_PSP( a_rMaterial.eAlphaMode );
 	sceGuEnable( GU_DEPTH_TEST );
 
-	TRenderSetCamera_PSP( a_pCamera );
-
-	const ScePspFVector3 oTranslation = {
-		a_rTransform.aTranslation[ 0 ],
-		a_rTransform.aTranslation[ 1 ],
-		a_rTransform.aTranslation[ 2 ],
-	};
-	const ScePspFVector3 oRotation = {
-		a_rTransform.aRotation[ 0 ],
-		a_rTransform.aRotation[ 1 ],
-		a_rTransform.aRotation[ 2 ],
-	};
-	const ScePspFVector3 oScale = {
-		a_rTransform.fScale * a_rModelTransform.fScale,
-		a_rTransform.fScale * a_rModelTransform.fScale,
-		a_rTransform.fScale * a_rModelTransform.fScale,
-	};
-	const ScePspFVector3 oCenter = {
-		-a_rModelTransform.aCenter[ 0 ],
-		-a_rModelTransform.aCenter[ 1 ],
-		-a_rModelTransform.aCenter[ 2 ],
-	};
-	sceGumTranslate( &oTranslation );
-	sceGumRotateXYZ( &oRotation );
-	sceGumScale( &oScale );
-	sceGumTranslate( &oCenter );
 	const TINT iVertexFormat = GU_COLOR_8888 | GU_VERTEX_32BITF | GU_INDEX_16BIT | GU_TRANSFORM_3D |
 	                           ( bHasTextureCoordinates ? GU_TEXTURE_32BITF : 0 );
 	sceGumDrawArray(
@@ -673,18 +701,7 @@ TBOOL TRenderInterface_PSP::DrawSkinnedModel(
 
 	TRenderSetCamera_PSP( a_pCamera );
 	if ( a_pWorld != TNULL )
-	{
-		alignas( 16 ) ScePspFMatrix4 oWorld;
-		const TVector4& rRight = a_pWorld->AsBasisVector4( BASISVECTOR_RIGHT );
-		const TVector4& rUp = a_pWorld->AsBasisVector4( BASISVECTOR_UP );
-		const TVector4& rForward = a_pWorld->AsBasisVector4( BASISVECTOR_FORWARD );
-		const TVector4& rPosition = a_pWorld->GetTranslation();
-		oWorld.x = { rRight.x, rRight.y, rRight.z, rRight.w };
-		oWorld.y = { rUp.x, rUp.y, rUp.z, rUp.w };
-		oWorld.z = { rForward.x, rForward.y, rForward.z, rForward.w };
-		oWorld.w = { rPosition.x, rPosition.y, rPosition.z, rPosition.w };
-		sceGumLoadMatrix( &oWorld );
-	}
+		TRenderLoadWorld_PSP( *a_pWorld );
 	else
 	{
 		const ScePspFVector3 oTranslation = { 0.0f, 0.0f, -3.25f };

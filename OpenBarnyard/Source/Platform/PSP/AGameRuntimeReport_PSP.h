@@ -121,6 +121,9 @@ struct AGameRuntimeReport_PSP
 	TUINT uiSimTerrainTextures;
 	TUINT uiSimTerrainDraws;
 	TUINT uiSimSkyDraws;
+	TUINT uiSimTreesResident;
+	TUINT uiSimTreesDrawn;
+	TUINT uiSimTreeDraws;
 	TUINT uiSimPlayerDraws;
 	TBOOL bSimMilesLoaded;
 	TBOOL bSimPlayerLighting;

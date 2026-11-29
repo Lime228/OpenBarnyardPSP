@@ -9,6 +9,7 @@
 #include "AGameRuntimeReport_PSP.h"
 #include "ASSeqActors_PSP.h"
 #include "ASSeqTerrain_PSP.h"
+#include "ATreeManager_PSP.h"
 #include "ASimState_PSP.h"
 #include "ASkyDome_PSP.h"
 #include "AVOStream_PSP.h"
@@ -46,6 +47,7 @@ static AFrontEndTerrainPack_PSP s_FrontEndHilltop_PSP;
 static AFrontEndTerrainPack_PSP s_FrontEndMeadowsouth_PSP;
 static AFrontEndInstanceManager_PSP s_FrontEndInstanceManager_PSP;
 static ASSeqTerrain_PSP s_SSeqTerrain_PSP;
+static ATreeManager_PSP s_SimTrees_PSP;
 static ASkyDome_PSP s_SSeqSkyDome_PSP;
 static ASSeqActors_PSP s_SSeqActors_PSP;
 static constexpr TCHAR s_szSimTerrainIndex_PSP[] = "local:Data/Terrain/EnvMain/Barn/terrain.ptld";
@@ -781,8 +783,16 @@ TBOOL AHasSimWorld_PSP()
 
 TBOOL ALoadSimWorld_PSP()
 {
-	if ( !ALoadSimTerrainRow_PSP( "Barn" ) )
+	if ( !s_SimTrees_PSP.Load() )
+	{
+		ASetGameRuntimeFailedPath_PSP( s_SimTrees_PSP.GetFailedPath() );
 		return TFALSE;
+	}
+	if ( !ALoadSimTerrainRow_PSP( "Barn" ) )
+	{
+		AUnloadSimWorld_PSP();
+		return TFALSE;
+	}
 	if ( !s_SSeqSkyDome_PSP.Load( s_szSimSkyRoot_PSP ) )
 	{
 		ASetGameRuntimeFailedPath_PSP( s_SSeqSkyDome_PSP.GetFailedPath() );
@@ -802,6 +812,11 @@ TBOOL ALoadSimTerrainRow_PSP( const TCHAR* a_szName )
 		ASetGameRuntimeFailedPath_PSP( s_SSeqTerrain_PSP.GetFailedPath() );
 		return TFALSE;
 	}
+	if ( !s_SimTrees_PSP.LoadRow( a_szName ) )
+	{
+		ASetGameRuntimeFailedPath_PSP( s_SimTrees_PSP.GetFailedPath() );
+		return TFALSE;
+	}
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	rReport.uiSimTerrainMeshes = s_SSeqTerrain_PSP.GetMeshCount();
 	rReport.uiSimTerrainTextures = s_SSeqTerrain_PSP.GetTextureCount();
@@ -813,6 +828,9 @@ void AUnloadSimWorld_PSP()
 {
 	s_SSeqSkyDome_PSP.Unload();
 	s_SSeqTerrain_PSP.Unload();
+	s_SimTrees_PSP.Unload();
+	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
+	rReport.uiSimTreesResident = rReport.uiSimTreesDrawn = rReport.uiSimTreeDraws = 0;
 }
 
 void ARenderSimWorld_PSP( const TRenderCamera_PSP& a_rCamera, TFLOAT a_fDeltaTime )
@@ -821,6 +839,8 @@ void ARenderSimWorld_PSP( const TRenderCamera_PSP& a_rCamera, TFLOAT a_fDeltaTim
 	rReport.uiSimSkyDraws = s_SSeqSkyDome_PSP.Render( s_RenderInterface_PSP, a_rCamera, a_fDeltaTime );
 	rReport.bSimFogActive = s_SSeqSkyDome_PSP.BeginFog( s_RenderInterface_PSP );
 	rReport.uiSimTerrainDraws = s_SSeqTerrain_PSP.Render( s_RenderInterface_PSP, a_rCamera );
+	rReport.uiSimTreesResident = s_SimTrees_PSP.GetResidentCount();
+	rReport.uiSimTreesDrawn = s_SimTrees_PSP.Render( s_RenderInterface_PSP, a_rCamera, rReport.uiSimTreeDraws );
 }
 
 void ARenderer::RenderGUI()

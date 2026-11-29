@@ -240,6 +240,9 @@ void AWriteGameRuntimeReport_PSP()
 		"sim_terrain_textures=%u\n"
 		"sim_terrain_draws=%u\n"
 		"sim_sky_draws=%u\n"
+		"sim_trees_resident=%u\n"
+		"sim_trees_drawn=%u\n"
+		"sim_tree_draws=%u\n"
 		"sim_player_draws=%u\n"
 		"sim_miles_loaded=%d\n"
 		"sim_player_lighting=%d\n"
@@ -437,6 +440,9 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.uiSimTerrainTextures,
 		s_GameRuntimeReport_PSP.uiSimTerrainDraws,
 		s_GameRuntimeReport_PSP.uiSimSkyDraws,
+		s_GameRuntimeReport_PSP.uiSimTreesResident,
+		s_GameRuntimeReport_PSP.uiSimTreesDrawn,
+		s_GameRuntimeReport_PSP.uiSimTreeDraws,
 		s_GameRuntimeReport_PSP.uiSimPlayerDraws,
 		s_GameRuntimeReport_PSP.bSimMilesLoaded,
 		s_GameRuntimeReport_PSP.bSimPlayerLighting,
