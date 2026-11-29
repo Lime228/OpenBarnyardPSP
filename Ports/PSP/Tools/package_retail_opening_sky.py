@@ -15,7 +15,32 @@ from inventory_retail_sequence import retail_file
 from read_retail_trb import read_sections
 
 
-def read_time_fx(source: Path, symbols: dict, phase: int = 1) -> dict:
+def read_character_lighting(sections, follow, symbols, weather_section, weather_offset, fx) -> dict:
+    # AGameTimeFXManager uses the normal afternoon direction in every weather phase.
+    direction_section, direction_offset = follow(weather_section, weather_offset + 4 * 2)
+    direction = struct.unpack_from("<3f", sections[direction_section], direction_offset)
+    length = math.hypot(*direction)
+    scale, = [symbol for symbol in symbols["symbols"] if symbol["name"] == "lightscale"]
+    shadow_scale = struct.unpack_from("<3f", sections[scale["stream"]], scale["offset"])
+    ambient_scale = struct.unpack_from("<3f", sections[scale["stream"]], scale["offset"] + 16)
+    shadow = struct.unpack_from("<3f", fx, 0x20)
+    ambient = struct.unpack_from("<3f", fx, 0x30)
+    darkening, intensity = struct.unpack_from("<2f", fx, 0x150)
+    if length == 0.0 or not all(math.isfinite(value) for value in
+                               (length, *shadow_scale, *ambient_scale, *shadow, *ambient, darkening, intensity)):
+        raise ValueError("invalid original character lighting profile")
+
+    def unit(value: float) -> float:
+        return min(1.0, max(0.0, value))
+
+    shadow = tuple(unit(channel * multiplier / 255.0) for channel, multiplier in zip(shadow, shadow_scale))
+    ambient = tuple(unit(channel * multiplier / 255.0) for channel, multiplier in zip(ambient, ambient_scale))
+    return {"direction": tuple(component / length for component in direction),
+            "ambient": tuple(unit(channel * darkening) for channel in shadow),
+            "diffuse": tuple(unit((bright - dark) * unit(intensity)) for bright, dark in zip(ambient, shadow))}
+
+
+def read_time_fx(source: Path, symbols: dict, phase: int = 1, *, include_lighting: bool = False) -> dict:
     sections, follow = read_sections(source)
 
     weather, = [symbol for symbol in symbols["symbols"] if symbol["name"] == "weathersettings"]
@@ -41,9 +66,12 @@ def read_time_fx(source: Path, symbols: dict, phase: int = 1) -> dict:
         not 0.0 <= channel <= 255.0 for channel in fog_colour
     ):
         raise ValueError("invalid original fog profile")
-    return {"name": name, "colour_matrix": colour_matrix, "light_matrix": light_matrix,
-            "texture_index": index, "rotation_speed": rotation_speed,
-            "fog_start": fog_start, "fog_end": fog_end, "fog_colour": tuple(round(channel) for channel in fog_colour)}
+    profile = {"name": name, "colour_matrix": colour_matrix, "light_matrix": light_matrix,
+               "texture_index": index, "rotation_speed": rotation_speed,
+               "fog_start": fog_start, "fog_end": fog_end, "fog_colour": tuple(round(channel) for channel in fog_colour)}
+    if include_lighting:
+        profile["character_lighting"] = read_character_lighting(sections, follow, symbols, weather_section, weather_offset, fx)
+    return profile
 
 
 def bake_dome(matrix: list) -> dict:
@@ -77,7 +105,7 @@ def bake_dome(matrix: list) -> dict:
 def package(tool: Path, install: Path, output: Path, phase: int = 1) -> dict:
     source = retail_file(install, "Data/GameTimeFXSettings.trb")
     symbols = run_export(tool, "-psp-symbols", source, output / "timefx-symbols.json")
-    fx = read_time_fx(source, symbols, phase)
+    fx = read_time_fx(source, symbols, phase, include_lighting=phase == 0)
     sky_library = retail_file(install, "Data/Sky/sky.ttl")
     texture_name = ("sky_sunny_16.tga", "sky_night_16.tga")[fx["texture_index"]]
     dds = output / "sky-clouds.dds"
@@ -101,6 +129,10 @@ def package(tool: Path, install: Path, output: Path, phase: int = 1) -> dict:
               "rotation_speed": fx["rotation_speed"], "texture_width": texture["width"],
               "texture_height": texture["height"], "fog_start": fx["fog_start"], "fog_end": fx["fog_end"],
               "fog_colour": fx["fog_colour"], "bytes": len(payload) + clouds["bytes"] + texture["bytes"]}
+    if "character_lighting" in fx:
+        light = fx["character_lighting"]
+        (output / "light.pslt").write_bytes(struct.pack("<4sI9f", b"PSLT", 1, *light["direction"], *light["ambient"], *light["diffuse"]))
+        report["character_lighting"] = light
     (output / "sky.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 

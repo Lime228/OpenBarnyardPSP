@@ -1326,9 +1326,11 @@ if ($MainGameScene) {
     foreach ($name in 'sky.psky', 'sky-base.pmes', 'sky-clouds.pmes', 'sky-clouds.ptex') {
         Copy-Item -LiteralPath (Join-Path $sky $name) -Destination $skyDestination -Force
     }
-    $fog = Join-Path $sky 'fog.psfg'
-    if (Test-Path -LiteralPath $fog -PathType Leaf) {
-        Copy-Item -LiteralPath $fog -Destination $skyDestination -Force
+    foreach ($name in 'fog.psfg', 'light.pslt') {
+        $profile = Join-Path $sky $name
+        if (Test-Path -LiteralPath $profile -PathType Leaf) {
+            Copy-Item -LiteralPath $profile -Destination $skyDestination -Force
+        }
     }
 
     $playerRoot = Join-Path $MainGameDirectory 'Player'
