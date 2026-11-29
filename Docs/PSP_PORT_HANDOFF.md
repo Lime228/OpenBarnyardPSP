@@ -855,21 +855,72 @@ python Ports/PSP/Tools/inventory_retail_sim_population.py --tmdl <TMDL.exe> Game
 ```
 
 `AGameLoader` populates the initial daytime world and selects Act 1, Tier 1.
-The PC tier data names `Miles Welcome` as its only quest and the first
-population override places `miles` on the `park2` goal `miles_intro` with
-`milesidlesnap_a1t01` and the exclamation marker. `ModelTypes/miles.trb`
-selects the `sim_miles` model. The network goal stores
-position `(12.052642, -8.634027, -37.287712)` and facing
-`(0.892218, 0, 0.451605)`. This identifies the original first interaction
-for the PSP actor and conversation port.
+The PC tier data names `Miles Welcome` as its only quest. The original spawn
+record references the `park2` goal `miles_intro` and behaviour
+`milesidlesnap_a1t01`. `AAnimalPopulationManager::PlaceUnit` gives the
+active quest locator precedence, so the PSP reads `ql_a1t01_miles` directly
+from `envmain_skel.trb` and applies the original Z-up-to-world transform.
+The network goal remains the fallback.
 
-With the current CI TMDL, the original DX8 vertex pool exports as two
-material meshes and a 46-bone skeleton. The existing mesh and DDS converters
-produce the two matching textures from `barnsim_common.ttl`.
-`Runtime/TestTemp/MilesGameplayAssets` contains the verified host conversion.
-The model batch already contains seven base clips under
-`Game/BarnyardPC/Workspace/Models/Animations/Data/Models/SIM_miles`, including
-the original `listen` and `talk`. Five overlays still need runtime playback.
+`ModelTypes/miles.trb` selects `sim_miles`. The batch exports the two original
+material meshes, a 46-bone skeleton, two textures from `barnsim_common.ttl`
+and seven base clips. The PSP stage uses the original default `idle_lp`
+binding, which points to `listen`. `-MainGameAnimals` stages this pack and the
+two unmodified source TRBs with the normal EnvMain runtime.
+
+```powershell
+python Ports/PSP/Tools/package_retail_sim_animals.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/Animals
+```
+
+`inventory_retail_interactions.py` resolves 555 original interactions and
+2,068 shared activities. `Miles Welcome` uses source record 561, with 27
+activity references from the player trigger through the quest completion.
+The data contains ten speech activities, original actor staging, fades,
+camera and bubble controls, and three instruction screens. Its first speech
+references `QuestVO.fsb` substream 846. The existing PCM batch already
+contains `Data/Sound/FSB/QuestVO.fsb/000846-00-0.padp`.
+
+```powershell
+python Ports/PSP/Tools/inventory_retail_interactions.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/interactions.json
+```
+
+### EnvMain character shadows, quest marker and fog
+
+The shadow baker follows the `shadow` emitter in `pbarnyard.trb`. It exports
+the original 0.85 m fixed sprite and `Particles\shadow.tga`. The PSP applies
+the original character scale of 1.25 and the −0.1 m lift. It gets height
+and slope from the nearest active terrain triangle. The draw tests depth
+with depth writes disabled. The original 30 m camera range keeps it local.
+
+The animal baker exports the original rigid `Exclamation.trb` mesh and its
+texture from `MiscObj.ttl`. The original Miles collision height is 1.5 m.
+The PSP retains the original distance scaling, 0.1 m bob and two-second
+rotation. It takes the marker flag from the quest-tier spawn record.
+
+The EnvMain sky baker also exports fog from the same dawn record in
+`GameTimeFXSettings.trb`. The range is 40–150 m and the colour is
+`#9E97C9`. The PSP uses the [GU distance fog](https://pspdev.github.io/pspsdk/group__GU.html)
+for terrain and actors. It clears fog before drawing overlays or the sky.
+
+```powershell
+python Ports/PSP/Tools/package_retail_sim_shadows.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/Shadows
+python Ports/PSP/Tools/package_retail_opening_sky.py --tmdl <TMDL.exe> --phase dawn Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/Sky
+```
+
+Stage the full EnvMain run with `-MainGameScene -MainGameInstances
+-MainGameAnimals -MainGameShadows -MainGameAllVisibilityRows`. Use
+`-CheckMainGameMiles -CheckMainGameShadows` with the normal gameplay smoke
+test. The checks cover the actor position, two body meshes, idle advance,
+the original marker, two projected shadows and, when staged, the fog profile.
+
+The `57e5ec25` build draws Miles at
+`(24.454769, -8.426369, -39.312126)` in PPSSPP. EnvMain rendered the
+two character shadows and the original marker with a peak renderer allocation
+of 14,018,544 of 16,777,216 bytes. Comparing the same initial camera with
+`f34aec6d` showed the fog over the distant scenery. The sampled near-yard
+patch stayed identical. The current all-row runtime and captures sit in
+`Runtime/OriginalRenderValidation`. The EBOOT came from
+[PSP run 46304799688](https://github.com/Lime228/OpenBarnyardPSP/actions/runs/46304799688).
 
 ## Known limitations
 
@@ -902,6 +953,11 @@ the original `listen` and `talk`. Five overlays still need runtime playback.
   Gameplay still needs the original cue, voice-over and multiplex playback paths.
 - The texture cache holds at most 16 unique GUI textures. The current menu fits;
   future screens need measured lifetime/reuse or a larger justified budget.
+- The gameplay renderer still needs the original skin lighting, which uses
+  authored vertex normals and the day/night light maps. The current PSP
+  skinned mesh data contains positions, UVs, colours and bone weights.
+  Dynamic weather, scenery and general particle effects still need runtime
+  integration.
 - The offline model animation batch resolves the retail model-to-library
   relation and has emitted 3,511 bounded PANM clips. Runtime state-to-clip
   mapping, overlay blending and particle animation still need to be integrated.
@@ -1031,16 +1087,14 @@ Runtime evidence:
 
 ## Next implementation order
 
-1. Stage the converted original Miles model, textures and animations. Load the
-   initial quest-tier spawn through `AnimalSpawn.trb` and the original network
-   goal. Check rendering and interaction range against the PSP budgets.
-2. Route the original interaction, conversation, voice and completion events
-   for `Miles Welcome`. Continue with the original Tier 2 quests.
-3. Restore gameplay-owned scenery, dynamic object collision and per-instance
+1. Route the original interaction, conversation, voice and completion events
+   for `Miles Welcome`. Reuse the quest locator, the original conversation
+   locator, and the shared activity table. Continue with the Tier 2 quests.
+2. Restore gameplay-owned scenery, dynamic object collision and per-instance
    visibility and LOD. Check the remaining EnvMain routes as systems are added.
-4. Connect gameplay audio, including the original `MUSIC_MISSION` preview
+3. Connect gameplay audio, including the original `MUSIC_MISSION` preview
    (`Data/Sound/FSB/Music.fsb/000018-00-0.padp`) in the in-game Audio dialog.
-5. Port saves and measure movie playback, gameplay frame time and memory on
+4. Port saves and measure movie playback, gameplay frame time and memory on
    physical PSP hardware.
 
 ## Recent logical commit boundary
