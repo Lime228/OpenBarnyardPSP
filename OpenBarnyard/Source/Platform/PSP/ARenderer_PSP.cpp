@@ -818,6 +818,7 @@ void ARenderSimWorld_PSP( const TRenderCamera_PSP& a_rCamera, TFLOAT a_fDeltaTim
 {
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	rReport.uiSimSkyDraws = s_SSeqSkyDome_PSP.Render( s_RenderInterface_PSP, a_rCamera, a_fDeltaTime );
+	rReport.bSimFogActive = s_SSeqSkyDome_PSP.BeginFog( s_RenderInterface_PSP );
 	rReport.uiSimTerrainDraws = s_SSeqTerrain_PSP.Render( s_RenderInterface_PSP, a_rCamera );
 }
 

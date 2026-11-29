@@ -111,6 +111,8 @@ public:
 	void  DestroyDisplay();
 
 	void BeginScene( TUINT32 a_uiClearColour );
+	void SetFog( TFLOAT a_fStart, TFLOAT a_fEnd, TUINT32 a_uiColour );
+	void ClearFog();
 	void DrawColourTriangle( TFLOAT a_fXOffset );
 	void DrawColourRectangle( TFLOAT a_fX, TFLOAT a_fY, TFLOAT a_fWidth, TFLOAT a_fHeight, TUINT32 a_uiColour );
 	void DrawColourQuad( const TRenderQuad_PSP& a_rQuad, TUINT32 a_uiColour );

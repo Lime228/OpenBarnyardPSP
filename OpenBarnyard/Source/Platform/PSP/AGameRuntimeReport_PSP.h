@@ -127,6 +127,7 @@ struct AGameRuntimeReport_PSP
 	TUINT uiSimMilesPoseUpdates;
 	TUINT uiSimShadowDraws;
 	TUINT uiSimMarkerDraws;
+	TBOOL bSimFogActive;
 	Toshi::TVector4 vSimMilesPosition;
 	Toshi::TVector4 vSimPlayerPosition;
 	Toshi::TVector4 vSimCameraPosition;

@@ -246,6 +246,7 @@ void AWriteGameRuntimeReport_PSP()
 		"sim_miles_pose_updates=%u\n"
 		"sim_shadow_draws=%u\n"
 		"sim_marker_draws=%u\n"
+		"sim_fog_active=%d\n"
 		"sim_miles_position=%.6f,%.6f,%.6f\n"
 		"sim_player_steering=%d\n"
 		"sim_player_position=%.6f,%.6f,%.6f\n"
@@ -438,6 +439,7 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.uiSimMilesPoseUpdates,
 		s_GameRuntimeReport_PSP.uiSimShadowDraws,
 		s_GameRuntimeReport_PSP.uiSimMarkerDraws,
+		s_GameRuntimeReport_PSP.bSimFogActive,
 		s_GameRuntimeReport_PSP.vSimMilesPosition.x,
 		s_GameRuntimeReport_PSP.vSimMilesPosition.y,
 		s_GameRuntimeReport_PSP.vSimMilesPosition.z,

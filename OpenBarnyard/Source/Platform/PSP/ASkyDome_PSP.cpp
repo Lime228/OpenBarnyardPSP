@@ -17,6 +17,15 @@ struct ASkyDomeConfig_PSP
 	TFLOAT fRotationSpeed;
 };
 
+struct ASkyFogConfig_PSP
+{
+	TUINT32 uiMagic;
+	TUINT32 uiVersion;
+	TFLOAT fStart;
+	TFLOAT fEnd;
+	TUINT32 uiColour;
+};
+
 TBOOL ASkyDome_PSP::Load( const TCHAR* a_szRoot )
 {
 	Unload();
@@ -46,6 +55,23 @@ TBOOL ASkyDome_PSP::Load( const TCHAR* a_szRoot )
 	if ( !oTextureFactory.CreateTextureFromFile( m_CloudTexture, m_szFailedPath ) )
 		return TFALSE;
 
+	TStringManager::String8Format( m_szFailedPath, TARRAYSIZE( m_szFailedPath ), "%s/fog.psfg", szRoot );
+	pFile = TFile::Create( m_szFailedPath, TFILEMODE_READ | TFILEMODE_NOBUFFER );
+	if ( pFile != TNULL )
+	{
+		static_assert( sizeof( ASkyFogConfig_PSP ) == 20 );
+		ASkyFogConfig_PSP oFog = {};
+		const TBOOL bFogRead = pFile->GetSize() == sizeof( oFog ) && pFile->Read( &oFog, sizeof( oFog ) ) == sizeof( oFog );
+		pFile->Destroy();
+		if ( !bFogRead || oFog.uiMagic != 0x47465350 || oFog.uiVersion != 1 ||
+		     !( oFog.fStart >= 0.0f && oFog.fEnd > oFog.fStart && TMath::IsFinite( oFog.fEnd ) ) )
+			return TFALSE;
+
+		m_fFogStart = oFog.fStart;
+		m_fFogEnd = oFog.fEnd;
+		m_uiFogColour = oFog.uiColour;
+	}
+
 	m_fRotation = 1.0f; // ASkyDome initial cloud rotation.
 	m_fRotationSpeed = oConfig.fRotationSpeed;
 	m_szFailedPath[ 0 ] = '\0';
@@ -57,6 +83,16 @@ void ASkyDome_PSP::Unload()
 	m_Base.Unload();
 	m_Clouds.Unload();
 	m_CloudTexture.Unload();
+	m_fFogStart = m_fFogEnd = 0.0f;
+	m_uiFogColour = 0;
+}
+
+TBOOL ASkyDome_PSP::BeginFog( TRenderInterface_PSP& a_rRenderer ) const
+{
+	if ( m_fFogEnd == 0.0f )
+		return TFALSE;
+	a_rRenderer.SetFog( m_fFogStart, m_fFogEnd, m_uiFogColour );
+	return TTRUE;
 }
 
 TUINT ASkyDome_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera, TFLOAT a_fDeltaTime )

@@ -201,6 +201,17 @@ static void TRenderResetAlphaMode_PSP()
 	sceGuDisable( GU_BLEND );
 }
 
+void TRenderInterface_PSP::SetFog( TFLOAT a_fStart, TFLOAT a_fEnd, TUINT32 a_uiColour )
+{
+	sceGuFog( a_fStart, a_fEnd, ConvertARGBToABGR( a_uiColour ) );
+	sceGuEnable( GU_FOG );
+}
+
+void TRenderInterface_PSP::ClearFog()
+{
+	sceGuDisable( GU_FOG );
+}
+
 TRenderInterface_PSP::TRenderInterface_PSP()
     : m_bDisplayCreated( TFALSE )
 {
