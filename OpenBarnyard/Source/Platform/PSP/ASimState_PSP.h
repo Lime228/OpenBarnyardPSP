@@ -33,6 +33,7 @@ private:
 	TBOOL UpdateTerrainRow( const Toshi::TVector4& a_rCameraPosition );
 	void UpdateCamera( const Toshi::TVector4& a_rPlayerPosition, TFLOAT a_fDeltaTime, TBOOL a_bPlayerMoved );
 
+	Toshi::TSkinLighting_PSP m_Lighting;
 	ASimPlayer_PSP m_Player;
 	ASimAnimal_PSP m_Miles;
 	AShadowManager_PSP m_Shadows;

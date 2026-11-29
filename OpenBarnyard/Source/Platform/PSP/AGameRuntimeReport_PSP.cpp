@@ -242,6 +242,8 @@ void AWriteGameRuntimeReport_PSP()
 		"sim_sky_draws=%u\n"
 		"sim_player_draws=%u\n"
 		"sim_miles_loaded=%d\n"
+		"sim_player_lighting=%d\n"
+		"sim_miles_lighting=%d\n"
 		"sim_miles_draws=%u\n"
 		"sim_miles_pose_updates=%u\n"
 		"sim_shadow_draws=%u\n"
@@ -435,6 +437,8 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.uiSimSkyDraws,
 		s_GameRuntimeReport_PSP.uiSimPlayerDraws,
 		s_GameRuntimeReport_PSP.bSimMilesLoaded,
+		s_GameRuntimeReport_PSP.bSimPlayerLighting,
+		s_GameRuntimeReport_PSP.bSimMilesLighting,
 		s_GameRuntimeReport_PSP.uiSimMilesDraws,
 		s_GameRuntimeReport_PSP.uiSimMilesPoseUpdates,
 		s_GameRuntimeReport_PSP.uiSimShadowDraws,

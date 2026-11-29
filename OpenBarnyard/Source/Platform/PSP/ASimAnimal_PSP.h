@@ -5,13 +5,14 @@
 class ASimAnimal_PSP
 {
 public:
-	TBOOL Load();
+	TBOOL Load( const Toshi::TSkinLighting_PSP* a_pLighting );
 	void Unload();
 	TBOOL Update( TFLOAT a_fDeltaTime, const Toshi::TVector4& a_rPlayerPosition );
 	TUINT Render( Toshi::TRenderInterface_PSP& a_rRenderer, const Toshi::TRenderCamera_PSP& a_rCamera ) const;
 	TBOOL RenderMarker( Toshi::TRenderInterface_PSP& a_rRenderer, const Toshi::TRenderCamera_PSP& a_rCamera ) const;
 	const TCHAR* GetFailedPath() const { return m_szPath; }
 	TBOOL IsLoaded() const { return m_bLoaded; }
+	TBOOL HasLighting() const { return m_Model.HasLighting(); }
 	TBOOL IsNearby() const { return m_bNearby; }
 	const Toshi::TVector4& GetPosition() const { return m_vPosition; }
 	const Toshi::TVector4& GetFacing() const { return m_vFacing; }

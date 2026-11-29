@@ -121,7 +121,7 @@ static TBOOL AReadMilesStart_PSP( TTRB& a_rTRB, ASimStart_PSP& a_rStart, TBOOL& 
 	return TFALSE;
 }
 
-TBOOL ASimAnimal_PSP::Load()
+TBOOL ASimAnimal_PSP::Load( const TSkinLighting_PSP* a_pLighting )
 {
 	Unload();
 	// Older staged runtimes contain only the player and terrain.
@@ -146,6 +146,10 @@ TBOOL ASimAnimal_PSP::Load()
 		Unload();
 		return TFALSE;
 	}
+	m_vPosition = oStart.vPosition;
+	m_vFacing = oStart.vFacing;
+	m_Model.SetTransform( m_vPosition, m_vFacing );
+	m_Model.SetLighting( a_pLighting );
 	const TAnimationClipFactory_PSP oFactory;
 	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/idle.panm", s_szMilesRoot_PSP );
 	if ( !oFactory.CreateAnimationFromFile( m_Idle, m_Model.GetSkeleton(), m_szPath ) || !m_Idle.IsLooping() ||
@@ -155,9 +159,6 @@ TBOOL ASimAnimal_PSP::Load()
 		Unload();
 		return TFALSE;
 	}
-	m_vPosition = oStart.vPosition;
-	m_vFacing = oStart.vFacing;
-	m_Model.SetTransform( m_vPosition, m_vFacing );
 	m_bLoaded = TTRUE;
 	m_szPath[ 0 ] = '\0';
 	return TTRUE;

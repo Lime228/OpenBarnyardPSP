@@ -10,7 +10,7 @@
 
 TOSHI_NAMESPACE_USING
 
-TBOOL ASimPlayer_PSP::Load( const ASimStart_PSP& a_rStart, TUINT a_uiGender, TUINT a_uiCostume )
+TBOOL ASimPlayer_PSP::Load( const ASimStart_PSP& a_rStart, TUINT a_uiGender, TUINT a_uiCostume, const TSkinLighting_PSP* a_pLighting )
 {
 	Unload();
 	static const TCHAR* const s_aszRoots[] = { "local:Data/Player/male", "local:Data/Player/female" };
@@ -24,6 +24,7 @@ TBOOL ASimPlayer_PSP::Load( const ASimStart_PSP& a_rStart, TUINT a_uiGender, TUI
 	m_vFacing = a_rStart.vFacing;
 	m_vDesiredFacing = a_rStart.vFacing;
 	m_Model.SetTransform( m_vPosition, m_vFacing );
+	m_Model.SetLighting( a_pLighting );
 
 	if ( !LoadAssets( s_aszRoots[ a_uiGender ], a_uiCostume ) )
 	{

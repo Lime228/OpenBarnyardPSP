@@ -14,10 +14,12 @@ public:
 	TBOOL LoadMeshes( const TCHAR* a_szRoot, TCHAR* a_szPath, TSIZE a_uiPathCapacity,
 	                  TINT a_iCostumeMesh = -1, TUINT a_uiCostume = 0 );
 	void Unload();
+	void SetLighting( const Toshi::TSkinLighting_PSP* a_pLighting ) { m_pLighting = a_pLighting; }
 	void SetTransform( const Toshi::TVector4& a_rPosition, const Toshi::TVector4& a_rFacing );
 	TBOOL UpdatePose( const Toshi::TAnimationClip_PSP& a_rClip, TUINT a_uiTimeMilliseconds );
 	TUINT Render( Toshi::TRenderInterface_PSP& a_rRenderer, const Toshi::TRenderCamera_PSP& a_rCamera ) const;
 	const Toshi::TSkeleton_PSP* GetSkeleton() const { return &m_Skeleton; }
+	TBOOL HasLighting() const;
 
 private:
 	Toshi::TSkeleton_PSP m_Skeleton;
@@ -26,4 +28,5 @@ private:
 	Toshi::TSkinningBuffer_PSP m_aSkins[ NUM_MESHES ];
 	Toshi::T2Texture m_aTextures[ NUM_MESHES ];
 	Toshi::TMatrix44 m_World;
+	const Toshi::TSkinLighting_PSP* m_pLighting = TNULL;
 };

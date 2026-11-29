@@ -123,6 +123,8 @@ struct AGameRuntimeReport_PSP
 	TUINT uiSimSkyDraws;
 	TUINT uiSimPlayerDraws;
 	TBOOL bSimMilesLoaded;
+	TBOOL bSimPlayerLighting;
+	TBOOL bSimMilesLighting;
 	TUINT uiSimMilesDraws;
 	TUINT uiSimMilesPoseUpdates;
 	TUINT uiSimShadowDraws;

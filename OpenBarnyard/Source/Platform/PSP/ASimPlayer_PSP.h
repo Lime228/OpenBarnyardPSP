@@ -10,7 +10,7 @@ class ATerrainCollision_PSP;
 class ASimPlayer_PSP
 {
 public:
-	TBOOL Load( const ASimStart_PSP& a_rStart, TUINT a_uiGender, TUINT a_uiCostume );
+	TBOOL Load( const ASimStart_PSP& a_rStart, TUINT a_uiGender, TUINT a_uiCostume, const Toshi::TSkinLighting_PSP* a_pLighting );
 	void Unload();
 	TBOOL Update( TFLOAT a_fDeltaTime, const Toshi::TVector2& a_rStick, const Toshi::TRenderCamera_PSP& a_rCamera,
 	              const ATerrainCollision_PSP& a_rCollision );
@@ -23,6 +23,7 @@ public:
 	TUINT GetTerrainContactCount() const { return m_uiTerrainContacts; }
 	TUINT GetTerrainSlideCount() const { return m_uiTerrainSlides; }
 	TBOOL HasSteering() const { return m_bHasSteering; }
+	TBOOL HasLighting() const { return m_Model.HasLighting(); }
 
 private:
 	enum Motion : TUINT

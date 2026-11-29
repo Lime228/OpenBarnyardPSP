@@ -2,8 +2,16 @@
 
 #include "TModel_PSP.h"
 #include "TSkeletonInstance_PSP.h"
+#include "Math/TVector3.h"
 
 TOSHI_NAMESPACE_START
+
+struct TSkinLighting_PSP
+{
+	TVector3 vDirection;
+	TVector3 vAmbientColour;
+	TVector3 vLightColour;
+};
 
 class TSkinningBuffer_PSP
 {
@@ -13,7 +21,7 @@ public:
 
 	TBOOL Create( const TModel_PSP* a_pModel, const TSkeleton_PSP* a_pSkeleton );
 	void  Destroy();
-	TBOOL Skin( const TSkeletonInstance_PSP& a_rInstance );
+	TBOOL Skin( const TSkeletonInstance_PSP& a_rInstance, const TSkinLighting_PSP* a_pLighting = TNULL );
 
 	const TVertexPoolResource_PSP* GetVertices() const;
 	TBOOL IsCreated() const { return m_pModel != TNULL && m_pSkeleton != TNULL; }

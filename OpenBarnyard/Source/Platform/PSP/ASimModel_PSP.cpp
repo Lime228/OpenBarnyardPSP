@@ -46,6 +46,19 @@ void ASimModel_PSP::Unload()
 	}
 	m_Pose.Destroy();
 	m_Skeleton.Unload();
+	m_pLighting = TNULL;
+}
+
+TBOOL ASimModel_PSP::HasLighting() const
+{
+	if ( m_pLighting == TNULL )
+		return TFALSE;
+	for ( const TModel_PSP& rModel : m_aModels )
+	{
+		if ( !rModel.HasNormals() )
+			return TFALSE;
+	}
+	return TTRUE;
 }
 
 void ASimModel_PSP::SetTransform( const TVector4& a_rPosition, const TVector4& a_rFacing )
@@ -71,9 +84,19 @@ TBOOL ASimModel_PSP::UpdatePose( const TAnimationClip_PSP& a_rClip, TUINT a_uiTi
 {
 	if ( !m_Pose.SetAnimationPose( a_rClip, a_uiTimeMilliseconds ) )
 		return TFALSE;
+	TSkinLighting_PSP oLighting;
+	if ( m_pLighting != TNULL )
+	{
+		oLighting = *m_pLighting;
+		oLighting.vDirection.Set(
+		    TVector3::DotProduct( m_World.AsBasisVector3( BASISVECTOR_RIGHT ), m_pLighting->vDirection ),
+		    TVector3::DotProduct( m_World.AsBasisVector3( BASISVECTOR_UP ), m_pLighting->vDirection ),
+		    TVector3::DotProduct( m_World.AsBasisVector3( BASISVECTOR_FORWARD ), m_pLighting->vDirection )
+		);
+	}
 	for ( TSkinningBuffer_PSP& rSkin : m_aSkins )
 	{
-		if ( !rSkin.Skin( m_Pose ) )
+		if ( !rSkin.Skin( m_Pose, m_pLighting != TNULL ? &oLighting : TNULL ) )
 			return TFALSE;
 	}
 	return TTRUE;

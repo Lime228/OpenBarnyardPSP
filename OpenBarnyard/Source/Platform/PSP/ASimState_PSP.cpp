@@ -14,6 +14,39 @@ TOSHI_NAMESPACE_USING
 TDEFINE_CLASS( ASimState_PSP );
 
 static constexpr TCHAR s_szSimTerrainRows_PSP[] = "local:Data/Terrain/EnvMain/rows.psvs";
+static constexpr TCHAR s_szSimLighting_PSP[] = "local:Data/Terrain/EnvMain/Sky/light.pslt";
+
+static TBOOL AReadSimLighting_PSP( TSkinLighting_PSP& a_rLighting, TBOOL& a_rHasLighting )
+{
+	a_rHasLighting = TFALSE;
+	TFile* pFile = TFile::Create( s_szSimLighting_PSP, TFILEMODE_READ | TFILEMODE_NOBUFFER );
+	if ( pFile == TNULL )
+		return TTRUE;
+
+	TUINT32 aHeader[ 2 ];
+	TFLOAT aValues[ 9 ];
+	const TBOOL bRead = pFile->GetSize() == sizeof( aHeader ) + sizeof( aValues ) &&
+	                    pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
+	                    aHeader[ 0 ] == 0x544c5350 && aHeader[ 1 ] == 1 &&
+	                    pFile->Read( aValues, sizeof( aValues ) ) == sizeof( aValues );
+	pFile->Destroy();
+	if ( !bRead )
+		return TFALSE;
+
+	a_rLighting.vDirection.Set( aValues[ 0 ], aValues[ 1 ], aValues[ 2 ] );
+	const TFLOAT fDirectionLengthSq = TVector3::DotProduct( a_rLighting.vDirection, a_rLighting.vDirection );
+	if ( !( fDirectionLengthSq >= 0.99f && fDirectionLengthSq <= 1.01f ) )
+		return TFALSE;
+	for ( TSIZE i = 3; i < TARRAYSIZE( aValues ); i++ )
+	{
+		if ( !( aValues[ i ] >= 0.0f && aValues[ i ] <= 1.0f ) )
+			return TFALSE;
+	}
+	a_rLighting.vAmbientColour.Set( aValues[ 3 ], aValues[ 4 ], aValues[ 5 ] );
+	a_rLighting.vLightColour.Set( aValues[ 6 ], aValues[ 7 ], aValues[ 8 ] );
+	a_rHasLighting = TTRUE;
+	return TTRUE;
+}
 
 static TBOOL AIsSimTerrainRowName_PSP( const TCHAR* a_szName, TSIZE a_uiCapacity )
 {
@@ -167,12 +200,19 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	m_vCameraOrbitPosition.Set( rStart.vPosition.x - rStart.vFacing.x * CAMERA_DISTANCE, rStart.vPosition.y,
 	                           rStart.vPosition.z - rStart.vFacing.z * CAMERA_DISTANCE );
 	UpdateCamera( rStart.vPosition, 0.0f, TTRUE );
-	if ( !m_Player.Load( rReport.oNewGameSimStart, a_uiGender, a_uiCostume ) )
+	TBOOL bHasLighting;
+	if ( !AReadSimLighting_PSP( m_Lighting, bHasLighting ) )
+	{
+		ASetGameRuntimeFailedPath_PSP( s_szSimLighting_PSP );
+		return TFALSE;
+	}
+	const TSkinLighting_PSP* pLighting = bHasLighting ? &m_Lighting : TNULL;
+	if ( !m_Player.Load( rReport.oNewGameSimStart, a_uiGender, a_uiCostume, pLighting ) )
 	{
 		ASetGameRuntimeFailedPath_PSP( m_Player.GetFailedPath() );
 		return TFALSE;
 	}
-	if ( !m_Miles.Load() )
+	if ( !m_Miles.Load( pLighting ) )
 	{
 		ASetGameRuntimeFailedPath_PSP( m_Miles.GetFailedPath() );
 		m_Player.Unload();
@@ -194,6 +234,8 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	}
 	rReport.bSimPlayerSteering = m_Player.HasSteering();
 	rReport.bSimMilesLoaded = m_Miles.IsLoaded();
+	rReport.bSimPlayerLighting = m_Player.HasLighting();
+	rReport.bSimMilesLighting = m_Miles.HasLighting();
 	rReport.vSimMilesPosition = m_Miles.GetPosition();
 	rReport.uiSimMilesDraws = rReport.uiSimMilesPoseUpdates = 0;
 	rReport.uiSimShadowDraws = rReport.uiSimMarkerDraws = 0;
