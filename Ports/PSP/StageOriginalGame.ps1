@@ -1334,6 +1334,28 @@ if ($MainGameScene) {
     }
 
     $playerRoot = Join-Path $MainGameDirectory 'Player'
+    $skinLightingRoot = Join-Path $MainGameDirectory 'SkinLighting'
+    $skinLightingManifest = Join-Path $skinLightingRoot 'skin_lighting.json'
+    $skinLighting = $null
+    if (Test-Path -LiteralPath $skinLightingManifest -PathType Leaf) {
+        $skinLighting = Get-Content -LiteralPath $skinLightingManifest -Raw | ConvertFrom-Json
+        if ($skinLighting.version -ne 1 -or @($skinLighting.profiles).Count -eq 0) {
+            throw 'Invalid original EnvMain skin-light pack.'
+        }
+        $mapDestination = Join-Path $runtimePath 'Data\Lighting\Skin'
+        New-Item -ItemType Directory -Force -Path $mapDestination | Out-Null
+        foreach ($profile in $skinLighting.profiles) {
+            if ($profile -lt 0 -or $profile -gt 255) { throw 'Invalid EnvMain skin-light profile index.' }
+            foreach ($kind in 'shadow', 'highlight') {
+                $name = '{0}-{1:D2}.ptex' -f $kind, [int]$profile
+                $map = Get-Item -LiteralPath (Join-Path $skinLightingRoot $name)
+                if ($map.PSIsContainer -or $map.Length -ne $skinLighting.files.$name) {
+                    throw "Invalid original skin-light texture $name."
+                }
+                Copy-Item -LiteralPath $map.FullName -Destination $mapDestination -Force
+            }
+        }
+    }
     $players = Get-Content -LiteralPath (Join-Path $playerRoot 'sim_players.json') -Raw | ConvertFrom-Json
     if ($players.version -ne 1 -or $players.library -cne 'lib_maingame' -or $players.players.Count -ne 2) {
         throw 'Expected the original gameplay player assets.'
@@ -1389,6 +1411,10 @@ if ($MainGameScene) {
             [BitConverter]::GetBytes([single]$steerTraits.($steerFields[$i])).CopyTo($config, 12 + 4 * $i)
         }
         [IO.File]::WriteAllBytes((Join-Path $destination 'player.pspl'), $config)
+        if ($skinLighting) {
+            Copy-Item -LiteralPath (Join-Path $skinLightingRoot "$gender.pslm") `
+                      -Destination (Join-Path $destination 'skin-light.pslm') -Force
+        }
     }
     if ($MainGameAnimals) {
         $animalRoot = Join-Path $MainGameDirectory 'Animals'
@@ -1417,6 +1443,10 @@ if ($MainGameScene) {
         foreach ($name in $names) {
             $target = if ($name -ceq $animal.idle) { 'idle.panm' } else { $name }
             Copy-Item -LiteralPath (Join-Path $sourceRoot $name) -Destination (Join-Path $destination $target) -Force
+        }
+        if ($skinLighting) {
+            Copy-Item -LiteralPath (Join-Path $skinLightingRoot 'miles.pslm') `
+                      -Destination (Join-Path $destination 'skin-light.pslm') -Force
         }
         $source = Get-Item -LiteralPath (Join-Path $installPath $sourcePopulation)
         if ($source.PSIsContainer -or $source.Length -le 0) { throw 'Invalid original animal population TRB.' }
