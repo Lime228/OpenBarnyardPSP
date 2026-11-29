@@ -18,6 +18,7 @@ param(
     [switch] $CheckMainGameMiles,
     [switch] $CheckMainGameShadows,
     [switch] $CheckMainGameLighting,
+    [switch] $CheckMainGameSkinMaps,
     [switch] $CheckMainGameCollision,
     [switch] $CheckMainGameCamera,
     [switch] $CheckMainGameRegions,
@@ -83,6 +84,10 @@ if ($CheckMainGameShadows -and (-not $CheckMainGameMiles -or
 if ($CheckMainGameLighting -and (-not $CheckMainGameMiles -or
     -not (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Terrain\EnvMain\Sky\light.pslt') -PathType Leaf))) {
     throw 'Use -CheckMainGameLighting with -CheckMainGameMiles and the staged EnvMain lighting profile.'
+}
+if ($CheckMainGameSkinMaps -and (-not $CheckMainGameLighting -or
+    -not (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Units\miles\skin-light.pslm') -PathType Leaf))) {
+    throw 'Use -CheckMainGameSkinMaps with -CheckMainGameLighting and the staged skin-light pack.'
 }
 if ($CheckMainGameCollision -and -not $CheckMainGameScene) {
     throw 'Use -CheckMainGameCollision with -CheckMainGameScene.'
@@ -380,6 +385,10 @@ function Test-MainGameMiles([hashtable] $Scene) {
         $actor.sim_player_lighting = 1
         $actor.sim_miles_lighting = 1
     }
+    if ($CheckMainGameSkinMaps) {
+        $actor.sim_player_light_maps = 2
+        $actor.sim_miles_light_maps = 2
+    }
     if (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Units\miles\exclamation.psmk') -PathType Leaf) {
         $actor.sim_marker_draws = 1
     }
@@ -400,6 +409,7 @@ function Test-MainGameMiles([hashtable] $Scene) {
     "Miles drew both original meshes at ($($after.sim_miles_position)), with $($after.sim_miles_pose_updates) idle pose updates."
     if ($CheckMainGameShadows) { "Rendered $($after.sim_shadow_draws) original character shadows in EnvMain." }
     if ($CheckMainGameLighting) { 'Applied the original EnvMain character lighting to the player and Miles.' }
+    if ($CheckMainGameSkinMaps) { 'Drew the original daylight shadow and highlight maps on all four actor meshes.' }
     if ($Capture) { Send-Key Screenshot }
 }
 
