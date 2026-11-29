@@ -382,7 +382,7 @@ function Test-MainGameMiles([hashtable] $Scene) {
         throw "Miles is not at the original ql_a1t01_miles locator. See $gameLog"
     }
     $approach = Move-SimTowards $Scene 22.8 -38.0
-    if ($Capture) { $approach = Move-SimTowards $approach 23.8 -38.6 }
+    if ($Capture) { $approach = Move-SimTowards $approach 22.9 -38.8 }
     $actor.sim_miles_position = $before.sim_miles_position
     $after = Wait-Menu 'sim-world-ready' -1 $actor 15 ([int]$approach.sim_frames)
     if ([int]$after.sim_miles_pose_updates -le [int]$before.sim_miles_pose_updates) {
