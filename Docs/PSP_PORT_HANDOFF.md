@@ -922,6 +922,52 @@ patch stayed identical. The current all-row runtime and captures sit in
 `Runtime/OriginalRenderValidation`. The EBOOT came from
 [PSP run 46304799688](https://github.com/Lime228/OpenBarnyardPSP/actions/runs/46304799688).
 
+### EnvMain character lighting
+
+TMDL exports the original model normals. The EnvMain player and Miles bakers
+store them as three signed bytes in the spare word of each 32-byte skinned
+PMES vertex. Version 2 carries these normals. The PSP still reads version 1
+models, including the staged SS01 actors.
+
+The dawn sky baker writes `light.pslt` using the colours, scales and intensity
+from `GameTimeFXSettings.trb`. As in `AGameTimeFXManager::LoadSettings`, the
+normal-weather afternoon supplies the light direction. Each sampled pose
+applies the basic skin shader's ambient and diffuse mix to the original
+texture. The existing GU vertex buffers carry the output colours.
+
+```powershell
+python Ports/PSP/Tools/package_retail_sim_player.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/Player
+python Ports/PSP/Tools/package_retail_sim_animals.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/Animals
+python Ports/PSP/Tools/package_retail_opening_sky.py --tmdl <TMDL.exe> --phase dawn Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/Sky
+```
+
+Use a rebuilt host TMDL for the gameplay model bakers. Stage the same full
+EnvMain runtime and add `-CheckMainGameLighting` to the Miles and shadow
+smoke test. The report exposes `sim_player_lighting` and
+`sim_miles_lighting`. The asset check on the retail install found authored
+normals on all 6,569 vertices of the six meshes. Clearing the packed word and
+restoring the old format version reproduced the corresponding previous mesh
+files byte for byte.
+
+Build `96e77da2` from
+[PSP run 46306540292](https://github.com/Lime228/OpenBarnyardPSP/actions/runs/46306540292)
+runs in PPSSPP with the staged 31-row EnvMain catalog. The smoke test passes
+the opening, character selection, continuation, player movement, Miles,
+pause and return to the menu. With both lit actors and two shadows on screen,
+peak renderer allocation is 14,018,544 of 16,777,216 bytes. At the initial
+camera, a 6,000-pixel yard patch matched the previous build exactly and the
+sampled player torso showed the dawn shading.
+The package, captures and transcript are in `Runtime/OriginalLightingValidation`.
+
+Time-of-day interpolation and the enhanced character lighting path remain
+open. The original lookup tables and their material bindings live in
+`Data/MiscTextures/SkinLighting.trb` and `Data/MiscTextures/SkinLighttex.ttl`.
+The retail `skinlight` symbol contains 14 profiles. The costumes bind
+`ss_avatarM` through `ss_avatarM5` and Miles binds `ss_Miles`. These profiles
+each specify separate day and night shadow and highlight textures.
+The four tables for `ss_avatarM` and the four for Miles all export as
+32×32 DDS textures from the retail library.
+
 ## Known limitations
 
 - The complete initial terrain VIS row is loaded at its original LODs, together
@@ -953,11 +999,9 @@ patch stayed identical. The current all-row runtime and captures sit in
   Gameplay still needs the original cue, voice-over and multiplex playback paths.
 - The texture cache holds at most 16 unique GUI textures. The current menu fits;
   future screens need measured lifetime/reuse or a larger justified budget.
-- The gameplay renderer still needs the original skin lighting, which uses
-  authored vertex normals and the day/night light maps. The current PSP
-  skinned mesh data contains positions, UVs, colours and bone weights.
-  Dynamic weather, scenery and general particle effects still need runtime
-  integration.
+- EnvMain player and Miles use the original basic skin shader at dawn.
+  Material-specific day/night light maps, lighting in scripted sequences,
+  dynamic weather, scenery and general particles still need runtime integration.
 - The offline model animation batch resolves the retail model-to-library
   relation and has emitted 3,511 bounded PANM clips. Runtime state-to-clip
   mapping, overlay blending and particle animation still need to be integrated.
