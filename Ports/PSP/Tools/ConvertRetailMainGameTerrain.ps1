@@ -36,7 +36,9 @@ if ($AllVisibilityRows) {
 }
 if (-not $VisibilityRows) { $VisibilityRows = @($start.initial_visibility_row) }
 
-if ($start.initial_visibility_row -cin $VisibilityRows -or -not (Test-Path -LiteralPath (Join-Path $outputPath 'Sky'))) {
+$skyProfile = Join-Path $outputPath 'Sky\sky.json'
+if ($start.initial_visibility_row -cin $VisibilityRows -or -not (Test-Path -LiteralPath $skyProfile -PathType Leaf) -or
+    -not (Get-Content -LiteralPath $skyProfile -Raw | ConvertFrom-Json).character_lighting.world_shadow) {
     & $python.Path @pythonArguments (Join-Path $PSScriptRoot 'package_retail_opening_sky.py') `
         --tmdl $TMDLPath --phase dawn $installPath (Join-Path $outputPath 'Sky')
     if ($LASTEXITCODE -ne 0) { throw 'The original gameplay sky packaging failed.' }
@@ -45,6 +47,9 @@ if ($start.initial_visibility_row -cin $VisibilityRows -or -not (Test-Path -Lite
 $locators = Join-Path $outputPath 'envmain-locators.json'
 & $TMDLPath -psp-locators (Join-Path $installPath 'Data\Terrain\EnvMain\envmain_skel.trb') -o $locators
 if ($LASTEXITCODE -ne 0) { throw 'The original gameplay locators could not be exported.' }
+& $python.Path @pythonArguments (Join-Path $PSScriptRoot 'package_retail_main_game_trees.py') `
+    --tmdl $TMDLPath $installPath $outputPath
+if ($LASTEXITCODE -ne 0) { throw 'The original gameplay tree packaging failed.' }
 $convertedModels = @{}
 if ($ReuseConvertedModels) {
     foreach ($directory in Get-ChildItem -LiteralPath $outputPath -Filter 'Terrain_*' -Directory) {
@@ -72,7 +77,8 @@ foreach ($row in $VisibilityRows) {
             -TerrainName EnvMain -VisibilityRow $row -OutputDirectory $terrainOutput -TextureMaxWidth $TextureMaxWidth `
             -ConvertedModelManifests $convertedModels
         & $python.Path @pythonArguments (Join-Path $PSScriptRoot 'package_sequence_terrain.py') `
-            --envmain-dawn (Join-Path $terrainOutput 'EnvMain_terrain.json') (Join-Path $outputPath "TerrainPack_$row")
+            --envmain-dawn --world-lighting $skyProfile `
+            (Join-Path $terrainOutput 'EnvMain_terrain.json') (Join-Path $outputPath "TerrainPack_$row")
         if ($LASTEXITCODE -ne 0) { throw "The original gameplay terrain packaging failed for $row." }
 
         $filename = if ($row -ceq 'Barn') { 'envmain-instances.json' } else { "envmain-$row-instances.json" }
