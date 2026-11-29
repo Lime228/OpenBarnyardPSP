@@ -959,14 +959,42 @@ camera, a 6,000-pixel yard patch matched the previous build exactly and the
 sampled player torso showed the dawn shading.
 The package, captures and transcript are in `Runtime/OriginalLightingValidation`.
 
-Time-of-day interpolation and the enhanced character lighting path remain
-open. The original lookup tables and their material bindings live in
-`Data/MiscTextures/SkinLighting.trb` and `Data/MiscTextures/SkinLighttex.ttl`.
-The retail `skinlight` symbol contains 14 profiles. The costumes bind
-`ss_avatarM` through `ss_avatarM5` and Miles binds `ss_Miles`. These profiles
-each specify separate day and night shadow and highlight textures.
-The four tables for `ss_avatarM` and the four for Miles all export as
-32×32 DDS textures from the retail library.
+### EnvMain daylight skin maps
+
+The baker reads the 14 retail `skinlight` profiles in `SkinLighting.trb` and
+extracts the seven daylight pairs used by the player costumes, blue eyes
+and Miles from `SkinLighttex.ttl`. Dawn uses the original zero night weight.
+The two 32×32 textures in each pair are the retail RGB shadow and highlight.
+The binding follows the material name and the selected costume's retail
+profile override.
+All 14 staged PTEX files decode to the same 32×32 RGBA pixels as the
+original DDS maps.
+
+```powershell
+python Ports/PSP/Tools/package_retail_skin_lighting.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain Game/BarnyardPC/Workspace/EnvMain/SkinLighting
+```
+
+Stage the runtime as above. The stage script copies the shared texture set
+and the per-actor `skin-light.pslm` bindings when the pack is present. Use
+`-CheckMainGameSkinMaps` with the EnvMain lighting smoke test.
+
+The game draws the opaque base texture, projects the skinned normals onto
+the retail lighting directions with the PSP texture matrix, subtracts the
+shadow and adds the highlight. Both extra draws keep the base mesh's depth
+and reuse its index and vertex buffers. [PSPSDK GU reference](https://pspdev.github.io/pspsdk/group__GU.html)
+
+When a model's animated bounds enter fog range, the basic shader keeps fog
+applied to the complete actor colour.
+The original night texture pairs and time-of-day interpolation remain open.
+
+Build `bcd69874` from
+[PSP run 46308473048](https://github.com/Lime228/OpenBarnyardPSP/actions/runs/46308473048)
+draws the daylight maps on both selected player meshes and both Miles
+meshes in PPSSPP. The smoke run used the female player with costume index 5.
+At the same spawn camera, a 6,000-pixel terrain patch matched the previous
+build exactly. Peak render memory was 14,154,200 of 16,777,216 bytes,
+an increase of 135,656 bytes for the actor textures and skinned normals.
+The EBOOT, captures and log are in `Runtime/OriginalSkinMapValidation`.
 
 ## Known limitations
 
@@ -999,9 +1027,9 @@ The four tables for `ss_avatarM` and the four for Miles all export as
   Gameplay still needs the original cue, voice-over and multiplex playback paths.
 - The texture cache holds at most 16 unique GUI textures. The current menu fits;
   future screens need measured lifetime/reuse or a larger justified budget.
-- EnvMain player and Miles use the original basic skin shader at dawn.
-  Material-specific day/night light maps, lighting in scripted sequences,
-  dynamic weather, scenery and general particles still need runtime integration.
+- EnvMain player and Miles use the original daylight light maps at dawn.
+  Night maps, lighting in scripted sequences, dynamic weather, scenery and
+  general particles still need runtime integration.
 - The offline model animation batch resolves the retail model-to-library
   relation and has emitted 3,511 bounded PANM clips. Runtime state-to-clip
   mapping, overlay blending and particle animation still need to be integrated.
