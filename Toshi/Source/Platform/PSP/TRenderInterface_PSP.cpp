@@ -205,11 +205,13 @@ void TRenderInterface_PSP::SetFog( TFLOAT a_fStart, TFLOAT a_fEnd, TUINT32 a_uiC
 {
 	sceGuFog( a_fStart, a_fEnd, ConvertARGBToABGR( a_uiColour ) );
 	sceGuEnable( GU_FOG );
+	m_fFogStart = a_fStart;
 }
 
 void TRenderInterface_PSP::ClearFog()
 {
 	sceGuDisable( GU_FOG );
+	m_fFogStart = -1.0f;
 }
 
 TRenderInterface_PSP::TRenderInterface_PSP()
@@ -564,11 +566,51 @@ TBOOL TRenderInterface_PSP::DrawSkinnedModel(
     const TMatrix44& a_rWorld,
     const TRenderMaterial_PSP& a_rMaterial,
     const T2Texture* a_pTexture,
-    const TRenderCamera_PSP& a_rCamera
+    const TRenderCamera_PSP& a_rCamera,
+    const TRenderSkinLightMaps_PSP* a_pLightMaps,
+    TBOOL* a_pLightMapsDrawn
 )
 {
 	const TRenderModelTransform_PSP oTransform = { 1.0f, { 0.0f, 0.0f, 0.0f } };
-	return DrawSkinnedModel( a_rModel, a_rVertices, &a_rWorld, a_rMaterial, a_pTexture, &a_rCamera, 0.0f, oTransform );
+	return DrawSkinnedModel( a_rModel, a_rVertices, &a_rWorld, a_rMaterial, a_pTexture, &a_rCamera, 0.0f,
+	                         oTransform, a_pLightMaps, a_pLightMapsDrawn );
+}
+
+static void TRenderDrawSkinLightMaps_PSP(
+	const TRenderSkinLightMaps_PSP& a_rMaps, const TMatrix44& a_rWorld, const TVector3& a_rViewDirection,
+	const TVertexPoolResource_PSP& a_rVertices, const TIndexPoolResource_PSP& a_rIndices, TINT a_iVertexType
+)
+{
+	// Retail ASkinShader projects the skinned object-space normal onto the light and the negative view direction.
+	const TVector3& rRight = a_rWorld.AsBasisVector3( BASISVECTOR_RIGHT );
+	const TVector3& rUp = a_rWorld.AsBasisVector3( BASISVECTOR_UP );
+	const TVector3& rForward = a_rWorld.AsBasisVector3( BASISVECTOR_FORWARD );
+	alignas( 16 ) const ScePspFMatrix4 oProjection = {
+		{ TVector3::DotProduct( rRight, a_rMaps.vDirection ), -TVector3::DotProduct( rRight, a_rViewDirection ), 0.0f, 0.0f },
+		{ TVector3::DotProduct( rUp, a_rMaps.vDirection ), -TVector3::DotProduct( rUp, a_rViewDirection ), 0.0f, 0.0f },
+		{ TVector3::DotProduct( rForward, a_rMaps.vDirection ), -TVector3::DotProduct( rForward, a_rViewDirection ), 0.0f, 0.0f },
+		{ 0.0f, 0.0f, 1.0f, 1.0f },
+	};
+	sceGuTexMapMode( GU_TEXTURE_MATRIX, 0, 0 );
+	sceGuTexProjMapMode( GU_NORMAL );
+	sceGuSetMatrix( GU_TEXTURE, &oProjection );
+	sceGuDepthFunc( GU_EQUAL );
+	sceGuDepthMask( GU_TRUE );
+	sceGuEnable( GU_BLEND );
+	sceGuPixelMask( 0xff000000 );
+
+	// Match the retail pixel order: clamp(base - shadow), then add the highlight.
+	TRenderSetTexture_PSP( *a_rMaps.pShadow, GU_TFX_REPLACE, TRENDERTEXTUREADDRESS_PSP_CLAMP, TRENDERTEXTUREADDRESS_PSP_CLAMP, GU_LINEAR );
+	sceGuBlendFunc( GU_REVERSE_SUBTRACT, GU_FIX, GU_FIX, 0x00ffffff, 0x00ffffff );
+	sceGumDrawArray( GU_TRIANGLES, a_iVertexType, a_rIndices.GetNumIndices(), a_rIndices.GetData(), a_rVertices.GetData() );
+
+	TRenderSetTexture_PSP( *a_rMaps.pHighlight, GU_TFX_REPLACE, TRENDERTEXTUREADDRESS_PSP_CLAMP, TRENDERTEXTUREADDRESS_PSP_CLAMP, GU_LINEAR );
+	sceGuBlendFunc( GU_ADD, GU_FIX, GU_FIX, 0x00ffffff, 0x00ffffff );
+	sceGumDrawArray( GU_TRIANGLES, a_iVertexType, a_rIndices.GetNumIndices(), a_rIndices.GetData(), a_rVertices.GetData() );
+
+	sceGuPixelMask( 0 );
+	sceGuDepthFunc( GU_GEQUAL );
+	sceGuTexMapMode( GU_TEXTURE_COORDS, 0, 0 );
 }
 
 TBOOL TRenderInterface_PSP::DrawSkinnedModel(
@@ -579,13 +621,18 @@ TBOOL TRenderInterface_PSP::DrawSkinnedModel(
     const T2Texture* a_pTexture,
     const TRenderCamera_PSP* a_pCamera,
     TFLOAT a_fRotation,
-    const TRenderModelTransform_PSP& a_rTransform
+    const TRenderModelTransform_PSP& a_rTransform,
+    const TRenderSkinLightMaps_PSP* a_pLightMaps,
+    TBOOL* a_pLightMapsDrawn
 )
 {
+	if ( a_pLightMapsDrawn != TNULL )
+		*a_pLightMapsDrawn = TFALSE;
 	const TIndexPoolResource_PSP& rIndices = a_rModel.GetIndices();
+	const TBOOL bHasNormals = a_rVertices.GetVertexSize() == sizeof( TModelNormalTextureVertex_PSP );
 	if ( !a_rModel.IsLoaded() ||
 	     a_rModel.GetFormat() != TMODELFORMAT_PSP_SKIN_TEXTURE_COLOUR_XYZ ||
-	     a_rVertices.GetVertexSize() != sizeof( TModelTextureVertex_PSP ) ||
+	     ( !bHasNormals && a_rVertices.GetVertexSize() != sizeof( TModelTextureVertex_PSP ) ) ||
 	     a_rVertices.GetNumVertices() != a_rModel.GetVertices().GetNumVertices() ||
 	     rIndices.GetNumIndices() == 0 ||
 	     ( a_rMaterial.bTextureEnabled && ( a_pTexture == TNULL || a_pTexture->GetImageData() == TNULL ) ) )
@@ -593,11 +640,26 @@ TBOOL TRenderInterface_PSP::DrawSkinnedModel(
 		return TFALSE;
 	}
 
+	TVector3 vViewDirection;
+	TBOOL bUseLightMaps = a_pLightMaps != TNULL && a_pWorld != TNULL && a_pCamera != TNULL && bHasNormals &&
+	                     a_rMaterial.bTextureEnabled && a_rMaterial.eAlphaMode == TRENDERALPHAMODE_PSP_OPAQUE;
+	if ( bUseLightMaps )
+	{
+		vViewDirection.Set( a_pCamera->aDirection[ 0 ], a_pCamera->aDirection[ 1 ], a_pCamera->aDirection[ 2 ] );
+		const TVector4& rPosition = a_pWorld->GetTranslation();
+		const TVector3 vFromCamera( rPosition.x - a_pCamera->aPosition[ 0 ],
+		                            rPosition.y - a_pCamera->aPosition[ 1 ],
+		                            rPosition.z - a_pCamera->aPosition[ 2 ] );
+		const TFLOAT fDepth = TVector3::DotProduct( vFromCamera, vViewDirection );
+		// Fog is applied after the two lighting operations in retail. Use the basic path where the model can reach fog.
+		bUseLightMaps = m_fFogStart < 0.0f || fDepth + a_pLightMaps->fRadius <= m_fFogStart;
+	}
+
 	if ( a_rMaterial.bTextureEnabled )
 	{
 		TRenderSetTexture_PSP(
 			*a_pTexture,
-			TRenderGetTextureFunction_PSP( a_rMaterial.eTextureFunction ),
+			bUseLightMaps ? GU_TFX_REPLACE : TRenderGetTextureFunction_PSP( a_rMaterial.eTextureFunction ),
 			a_rMaterial.eAddressU,
 			a_rMaterial.eAddressV,
 			GU_LINEAR
@@ -638,13 +700,21 @@ TBOOL TRenderInterface_PSP::DrawSkinnedModel(
 		sceGumScale( &oScale );
 		sceGumTranslate( &oCenter );
 	}
+	const TINT iVertexType = GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_INDEX_16BIT | GU_TRANSFORM_3D |
+	                         ( bHasNormals ? GU_NORMAL_32BITF : 0 );
 	sceGumDrawArray(
 	    GU_TRIANGLES,
-	    GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_INDEX_16BIT | GU_TRANSFORM_3D,
+	    iVertexType,
 	    rIndices.GetNumIndices(),
 	    rIndices.GetData(),
 	    a_rVertices.GetData()
 	);
+	if ( bUseLightMaps )
+	{
+		TRenderDrawSkinLightMaps_PSP( *a_pLightMaps, *a_pWorld, vViewDirection, a_rVertices, rIndices, iVertexType );
+		if ( a_pLightMapsDrawn != TNULL )
+			*a_pLightMapsDrawn = TTRUE;
+	}
 
 	sceGuDisable( GU_DEPTH_TEST );
 	sceGuDisable( GU_CULL_FACE );

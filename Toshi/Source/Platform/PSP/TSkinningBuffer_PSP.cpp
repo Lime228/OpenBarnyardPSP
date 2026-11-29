@@ -42,7 +42,7 @@ TSkinningBuffer_PSP::~TSkinningBuffer_PSP()
 	Destroy();
 }
 
-TBOOL TSkinningBuffer_PSP::Create( const TModel_PSP* a_pModel, const TSkeleton_PSP* a_pSkeleton )
+TBOOL TSkinningBuffer_PSP::Create( const TModel_PSP* a_pModel, const TSkeleton_PSP* a_pSkeleton, TBOOL a_bKeepNormals )
 {
 	Destroy();
 	if ( a_pModel == TNULL || a_pSkeleton == TNULL || !a_pModel->IsLoaded() || !a_pSkeleton->IsLoaded() ||
@@ -73,8 +73,10 @@ TBOOL TSkinningBuffer_PSP::Create( const TModel_PSP* a_pModel, const TSkeleton_P
 	}
 	m_uiReservedVertices = rSource.GetNumVertices();
 
-	if ( !m_aVertices[ 0 ].Create( sizeof( TModelTextureVertex_PSP ), rSource.GetNumVertices() ) ||
-	     !m_aVertices[ 1 ].Create( sizeof( TModelTextureVertex_PSP ), rSource.GetNumVertices() ) )
+	const TUINT16 uiVertexSize = a_bKeepNormals && a_pModel->HasNormals() ?
+	    sizeof( TModelNormalTextureVertex_PSP ) : sizeof( TModelTextureVertex_PSP );
+	if ( !m_aVertices[ 0 ].Create( uiVertexSize, rSource.GetNumVertices() ) ||
+	     !m_aVertices[ 1 ].Create( uiVertexSize, rSource.GetNumVertices() ) )
 	{
 		Destroy();
 		return TFALSE;
@@ -98,6 +100,7 @@ void TSkinningBuffer_PSP::Destroy()
 	m_uiActiveBuffer = 2;
 	m_uiBoneCount = 0;
 	m_uiReservedVertices = 0;
+	m_fRadius = 0.0f;
 }
 
 static TFLOAT TSkinningNormalComponent_PSP( TUINT32 a_uiComponent )
@@ -111,6 +114,7 @@ TBOOL TSkinningBuffer_PSP::Skin( const TSkeletonInstance_PSP& a_rInstance, const
 		return TFALSE;
 	const TUINT64 uiStartTime = sceKernelGetSystemTimeWide();
 	const TBOOL bLit = a_pLighting != TNULL && m_pModel->HasNormals();
+	const TBOOL bKeepNormals = m_aVertices[ 0 ].GetVertexSize() == sizeof( TModelNormalTextureVertex_PSP );
 
 	// One current-pose times inverse-bind matrix per bone for all vertices in the mesh.
 	TMatrix44 aSkinMatrices[ TSkeletonDataHeader_PSP::MAX_BONE_COUNT ];
@@ -126,7 +130,7 @@ TBOOL TSkinningBuffer_PSP::Skin( const TSkeletonInstance_PSP& a_rInstance, const
 		TSkinningMakeMatrix_PSP( oCurrent, *a_rInstance.GetBoneTransform( i ) );
 		TSkinningMakeInverse_PSP( oInverseBind, *m_BindPose.GetBoneTransform( i ) );
 		aSkinMatrices[ i ].Multiply( oCurrent, oInverseBind );
-		if ( bLit )
+		if ( bLit && !bKeepNormals )
 		{
 			// Move the light into bind space once per bone for dot(weighted normal, light).
 			const TMatrix44& rSkin = aSkinMatrices[ i ];
@@ -139,61 +143,79 @@ TBOOL TSkinningBuffer_PSP::Skin( const TSkeletonInstance_PSP& a_rInstance, const
 	}
 
 	const TUINT8 uiTargetBuffer = m_uiActiveBuffer == 0 ? 1 : 0;
-	TModelTextureVertex_PSP* pOutput = reinterpret_cast<TModelTextureVertex_PSP*>(
-	    m_aVertices[ uiTargetBuffer ].Lock()
-	);
-	if ( pOutput == TNULL )
+	TBYTE* pRawOutput = m_aVertices[ uiTargetBuffer ].Lock();
+	if ( pRawOutput == TNULL )
 		return TFALSE;
 
 	const TVertexPoolResource_PSP& rSource = m_pModel->GetVertices();
 	const auto* pInput = static_cast<const TModelSkinTextureVertex_PSP*>( rSource.GetData() );
+	TFLOAT fRadiusSq = 0.0f;
 	for ( TUINT16 i = 0; i < rSource.GetNumVertices(); i++ )
 	{
-		pOutput[ i ].fU = pInput[ i ].fU;
-		pOutput[ i ].fV = pInput[ i ].fV;
-		pOutput[ i ].uiColour = pInput[ i ].uiColour;
-		pOutput[ i ].fX = 0.0f;
-		pOutput[ i ].fY = 0.0f;
-		pOutput[ i ].fZ = 0.0f;
-		const TVector3 vecBindPoint( pInput[ i ].fX, pInput[ i ].fY, pInput[ i ].fZ );
+		const TModelSkinTextureVertex_PSP& rInput = pInput[ i ];
+		TUINT32 uiColour = rInput.uiColour;
+		const TVector3 vBindPoint( rInput.fX, rInput.fY, rInput.fZ );
+		TVector3 vPosition( 0.0f, 0.0f, 0.0f );
+		TVector3 vNormal( 0.0f, 0.0f, 0.0f );
 		TVector3 vBindNormal;
 		TFLOAT fDiffuse = 0.0f;
-		if ( bLit )
+		if ( bLit || bKeepNormals )
 		{
-			const TUINT32 uiNormal = pInput[ i ].uiPackedNormal;
+			const TUINT32 uiNormal = rInput.uiPackedNormal;
 			vBindNormal.Set( TSkinningNormalComponent_PSP( uiNormal ),
 			                 TSkinningNormalComponent_PSP( uiNormal >> 8 ),
 			                 TSkinningNormalComponent_PSP( uiNormal >> 16 ) );
 		}
 		for ( TUINT32 influence = 0; influence < 2; influence++ )
 		{
-			const TUINT8 uiWeight = pInput[ i ].aBoneWeights[ influence ];
+			const TUINT8 uiWeight = rInput.aBoneWeights[ influence ];
 			if ( uiWeight == 0 )
 				continue;
-			const TUINT8 uiBone = pInput[ i ].aBoneIndices[ influence ];
-			TVector3 vecPoint;
-			TMatrix44::TransformVector( vecPoint, aSkinMatrices[ uiBone ], vecBindPoint );
+			const TUINT8 uiBone = rInput.aBoneIndices[ influence ];
+			TVector3 vPoint;
+			const TMatrix44& rSkin = aSkinMatrices[ uiBone ];
+			TMatrix44::TransformVector( vPoint, rSkin, vBindPoint );
 			const TFLOAT fWeight = TFLOAT( uiWeight ) * ( 1.0f / 255.0f );
-			pOutput[ i ].fX += vecPoint.x * fWeight;
-			pOutput[ i ].fY += vecPoint.y * fWeight;
-			pOutput[ i ].fZ += vecPoint.z * fWeight;
-			if ( bLit )
+			vPosition.x += vPoint.x * fWeight;
+			vPosition.y += vPoint.y * fWeight;
+			vPosition.z += vPoint.z * fWeight;
+			if ( bKeepNormals )
+			{
+				TVector3 vRotatedNormal;
+				TMatrix44::RotateVector( vRotatedNormal, rSkin, vBindNormal );
+				vNormal.x += vRotatedNormal.x * fWeight;
+				vNormal.y += vRotatedNormal.y * fWeight;
+				vNormal.z += vRotatedNormal.z * fWeight;
+			}
+			else if ( bLit )
 				fDiffuse += TVector3::DotProduct( vBindNormal, aBindLightDirections[ uiBone ] ) * fWeight;
 		}
 		if ( bLit )
 		{
+			if ( bKeepNormals )
+				fDiffuse = TVector3::DotProduct( vNormal, a_pLighting->vDirection );
 			TMath::Clip( fDiffuse, 0.0f, 1.0f );
 			const TVector3& rAmbient = a_pLighting->vAmbientColour;
-			const TUINT32 uiColour = pInput[ i ].uiColour;
 			const TUINT32 uiRed = TUINT32( TFLOAT( uiColour & 0xff ) * ( rAmbient.x + fDiffuse * vColourRange.x ) + 0.5f );
 			const TUINT32 uiGreen = TUINT32( TFLOAT( ( uiColour >> 8 ) & 0xff ) * ( rAmbient.y + fDiffuse * vColourRange.y ) + 0.5f );
 			const TUINT32 uiBlue = TUINT32( TFLOAT( ( uiColour >> 16 ) & 0xff ) * ( rAmbient.z + fDiffuse * vColourRange.z ) + 0.5f );
-			pOutput[ i ].uiColour = ( uiColour & 0xff000000 ) | ( uiBlue << 16 ) | ( uiGreen << 8 ) | uiRed;
+			uiColour = ( uiColour & 0xff000000 ) | ( uiBlue << 16 ) | ( uiGreen << 8 ) | uiRed;
 		}
+		if ( bKeepNormals )
+		{
+			auto* pOutput = reinterpret_cast<TModelNormalTextureVertex_PSP*>( pRawOutput );
+			pOutput[ i ] = { rInput.fU, rInput.fV, uiColour, { vNormal.x, vNormal.y, vNormal.z },
+			                 vPosition.x, vPosition.y, vPosition.z };
+			fRadiusSq = TMath::Max( fRadiusSq, TVector3::DotProduct( vPosition, vPosition ) );
+		}
+		else
+			reinterpret_cast<TModelTextureVertex_PSP*>( pRawOutput )[ i ] =
+			    { rInput.fU, rInput.fV, uiColour, vPosition.x, vPosition.y, vPosition.z };
 	}
 
 	m_aVertices[ uiTargetBuffer ].Unlock( rSource.GetNumVertices() );
 	m_uiActiveBuffer = uiTargetBuffer;
+	m_fRadius = bKeepNormals ? TMath::Sqrt( fRadiusSq ) : 0.0f;
 	TAnimationMemory_PSP::RecordSkinTime( sceKernelGetSystemTimeWide() - uiStartTime );
 	return TTRUE;
 }

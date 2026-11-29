@@ -87,6 +87,14 @@ struct TRenderCamera_PSP
 	TFLOAT fNear = 1.0f;
 };
 
+struct TRenderSkinLightMaps_PSP
+{
+	const T2Texture* pShadow;
+	const T2Texture* pHighlight;
+	TVector3 vDirection;
+	TFLOAT fRadius;
+};
+
 class TRenderInterface_PSP
 {
 public:
@@ -148,7 +156,9 @@ public:
 	    const TMatrix44& a_rWorld,
 	    const TRenderMaterial_PSP& a_rMaterial,
 	    const T2Texture* a_pTexture,
-	    const TRenderCamera_PSP& a_rCamera
+	    const TRenderCamera_PSP& a_rCamera,
+	    const TRenderSkinLightMaps_PSP* a_pLightMaps = TNULL,
+	    TBOOL* a_pLightMapsDrawn = TNULL
 	);
 	void DrawTextureSprite( const T2Texture& a_rTexture, TFLOAT a_fX, TFLOAT a_fY, TFLOAT a_fWidth, TFLOAT a_fHeight );
 	void DrawTextureRegion(
@@ -180,11 +190,14 @@ private:
 	    const T2Texture* a_pTexture,
 	    const TRenderCamera_PSP* a_pCamera,
 	    TFLOAT a_fRotation,
-	    const TRenderModelTransform_PSP& a_rTransform
+	    const TRenderModelTransform_PSP& a_rTransform,
+	    const TRenderSkinLightMaps_PSP* a_pLightMaps = TNULL,
+	    TBOOL* a_pLightMapsDrawn = TNULL
 	);
 
 	alignas( 16 ) TUINT32 m_aDisplayList[ 262144 ];
 	void*                 m_pDrawBuffer = TNULL;
+	TFLOAT                m_fFogStart = -1.0f;
 	TBOOL                 m_bDisplayCreated;
 };
 

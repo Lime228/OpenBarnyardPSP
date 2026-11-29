@@ -43,6 +43,17 @@ struct TModelTextureVertex_PSP
 	TFLOAT  fZ;
 };
 
+struct TModelNormalTextureVertex_PSP
+{
+	TFLOAT  fU;
+	TFLOAT  fV;
+	TUINT32 uiColour;
+	TFLOAT  aNormal[ 3 ];
+	TFLOAT  fX;
+	TFLOAT  fY;
+	TFLOAT  fZ;
+};
+
 struct TModelSkinTextureVertex_PSP
 {
 	TFLOAT  fU;
@@ -65,6 +76,7 @@ struct TModelBounds_PSP
 static_assert( sizeof( TModelDataHeader_PSP ) == 24, "Unexpected PSP model header layout" );
 static_assert( sizeof( TModelVertex_PSP ) == 16, "Unexpected PSP model vertex layout" );
 static_assert( sizeof( TModelTextureVertex_PSP ) == 24, "Unexpected PSP textured model vertex layout" );
+static_assert( sizeof( TModelNormalTextureVertex_PSP ) == 36, "Unexpected PSP textured normal vertex layout" );
 static_assert( sizeof( TModelSkinTextureVertex_PSP ) == 32, "Unexpected PSP skinned model vertex layout" );
 
 class TModel_PSP

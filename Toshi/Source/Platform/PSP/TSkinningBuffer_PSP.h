@@ -19,11 +19,12 @@ public:
 	TSkinningBuffer_PSP();
 	~TSkinningBuffer_PSP();
 
-	TBOOL Create( const TModel_PSP* a_pModel, const TSkeleton_PSP* a_pSkeleton );
+	TBOOL Create( const TModel_PSP* a_pModel, const TSkeleton_PSP* a_pSkeleton, TBOOL a_bKeepNormals = TFALSE );
 	void  Destroy();
 	TBOOL Skin( const TSkeletonInstance_PSP& a_rInstance, const TSkinLighting_PSP* a_pLighting = TNULL );
 
 	const TVertexPoolResource_PSP* GetVertices() const;
+	TFLOAT GetRadius() const { return m_fRadius; }
 	TBOOL IsCreated() const { return m_pModel != TNULL && m_pSkeleton != TNULL; }
 
 private:
@@ -34,6 +35,7 @@ private:
 	TUINT8                  m_uiActiveBuffer;
 	TUINT8                  m_uiBoneCount;
 	TUINT16                 m_uiReservedVertices;
+	TFLOAT                  m_fRadius = 0.0f;
 };
 
 TOSHI_NAMESPACE_END
