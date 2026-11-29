@@ -41,6 +41,7 @@ class TMDPSPBridgeTests(unittest.TestCase):
     def test_requires_explicit_material_for_multi_material_preview(self) -> None:
         vertex = {
             "position": [0.0, 0.0, 0.0],
+            "normal": [-0.6, 0.0, 0.8],
             "uv": [0.0, 0.0],
             "bones": [0, 0, 0, 0],
             "weights": [255, 0, 0, 0],
@@ -65,6 +66,11 @@ class TMDPSPBridgeTests(unittest.TestCase):
             build_mesh(document, 1)
         selected_mesh = build_mesh(document, 1, "EYES")
         self.assertEqual(struct.unpack_from("<II", selected_mesh, 8), (3, 3))
+        lit_mesh = build_mesh(document, 1, "EYES", include_normals=True)
+        self.assertEqual(struct.unpack_from("<I", lit_mesh, 4)[0], 2)
+        self.assertEqual(len(lit_mesh), len(selected_mesh))
+        self.assertEqual(struct.unpack_from("<3bB", lit_mesh, 24 + 28), (-76, 0, 102, 0))
+        self.assertEqual(struct.unpack_from("<I", selected_mesh, 24 + 28)[0], 0)
         with self.assertRaisesRegex(ValueError, "missing.*available: body, eyes"):
             build_mesh(document, 1, "missing")
 

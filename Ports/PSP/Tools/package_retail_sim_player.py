@@ -70,7 +70,7 @@ def bake_player(tool: Path, install: Path, gender: str, properties: dict, names:
         raise ValueError(f"{actor}: the model uses a different original key library")
     library = retail_file(install, f"Data/Models/{library_id}.tkl")
     dump = run_export(tool, "-psp-dump", model, scratch / "model.json")
-    geometry = bake_geometry(dump, output)
+    geometry = bake_geometry(dump, output, include_normals=True)
 
     skins_model = retail_file(install, f"Data/ModelTypes/{actor}_skins.trb")
     skin_props = dict(main_properties(run_export(tool, "-psp-properties", skins_model, scratch / "skins.json")))

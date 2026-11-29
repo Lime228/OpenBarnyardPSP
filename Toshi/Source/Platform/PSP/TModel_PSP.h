@@ -15,6 +15,7 @@ struct TModelDataHeader_PSP
 {
 	static constexpr TUINT32 MAGIC   = 0x53454D50;
 	static constexpr TUINT32 VERSION = 1;
+	static constexpr TUINT32 VERSION_SKIN_NORMALS = 2;
 
 	TUINT32 uiMagic;
 	TUINT32 uiVersion;
@@ -52,7 +53,7 @@ struct TModelSkinTextureVertex_PSP
 	TFLOAT  fZ;
 	TUINT8  aBoneIndices[ 2 ];
 	TUINT8  aBoneWeights[ 2 ];
-	TUINT32 uiReserved;
+	TUINT32 uiPackedNormal;
 };
 
 struct TModelBounds_PSP
@@ -82,12 +83,14 @@ public:
 	const TIndexPoolResource_PSP&  GetIndices() const { return m_Indices; }
 	const TModelBounds_PSP&        GetBounds() const { return m_Bounds; }
 	TUINT32 GetFormat() const { return m_uiFormat; }
+	TBOOL HasNormals() const { return m_bHasNormals; }
 	TBOOL IsLoaded() const { return m_Vertices.GetData() != TNULL && m_Indices.GetData() != TNULL; }
 
 private:
 	const void*             m_pData;
 	TUINT                   m_uiDataSize;
 	TUINT32                 m_uiFormat;
+	TBOOL                   m_bHasNormals = TFALSE;
 	TModelBounds_PSP        m_Bounds;
 	TVertexPoolResource_PSP m_Vertices;
 	TIndexPoolResource_PSP  m_Indices;

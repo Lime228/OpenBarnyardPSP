@@ -86,8 +86,10 @@ TBOOL TModel_PSP::Load()
 
 	const auto* pHeader = static_cast<const TModelDataHeader_PSP*>( m_pData );
 	const TUINT32 uiExpectedVertexSize = TModelGetVertexSize_PSP( pHeader->uiFormat );
+	const TBOOL bHasNormals = pHeader->uiVersion == TModelDataHeader_PSP::VERSION_SKIN_NORMALS &&
+	                         pHeader->uiFormat == TMODELFORMAT_PSP_SKIN_TEXTURE_COLOUR_XYZ;
 	if ( pHeader->uiMagic != TModelDataHeader_PSP::MAGIC ||
-	     pHeader->uiVersion != TModelDataHeader_PSP::VERSION ||
+	     ( pHeader->uiVersion != TModelDataHeader_PSP::VERSION && !bHasNormals ) ||
 	     uiExpectedVertexSize == 0 ||
 	     pHeader->uiVertexSize != uiExpectedVertexSize ||
 	     pHeader->uiVertexCount == 0 ||
@@ -155,7 +157,8 @@ TBOOL TModel_PSP::Load()
 		);
 		for ( TUINT32 i = 0; i < pHeader->uiVertexCount; i++ )
 		{
-			if ( pSkinVertices[ i ].uiReserved != 0 ||
+			const TUINT32 uiNormal = pSkinVertices[ i ].uiPackedNormal;
+			if ( ( bHasNormals ? ( uiNormal & 0xff000000 ) != 0 : uiNormal != 0 ) ||
 			     TUINT32( pSkinVertices[ i ].aBoneWeights[ 0 ] ) + pSkinVertices[ i ].aBoneWeights[ 1 ] != 255 )
 			{
 				return TFALSE;
@@ -193,6 +196,7 @@ TBOOL TModel_PSP::Load()
 	m_Vertices.Unlock( uiVertexCount );
 	m_Indices.Unlock( uiIndexCount );
 	m_uiFormat = pHeader->uiFormat;
+	m_bHasNormals = bHasNormals;
 	return TTRUE;
 }
 
@@ -201,6 +205,7 @@ void TModel_PSP::Unload()
 	m_Indices.Destroy();
 	m_Vertices.Destroy();
 	m_uiFormat = TMODELFORMAT_PSP_COLOUR_XYZ;
+	m_bHasNormals = TFALSE;
 	m_Bounds = {};
 }
 

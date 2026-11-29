@@ -9,6 +9,7 @@ import struct
 
 PMES_MAGIC = 0x53454D50
 PMES_VERSION = 1
+PMES_SKIN_NORMAL_VERSION = 2
 PMES_FORMAT_SKIN_TEXTURE_COLOUR_XYZ = 2
 PMES_SKIN_TEXTURE_VERTEX_SIZE = 32
 PSKL_MAGIC = 0x4C4B5350
@@ -151,10 +152,21 @@ def get_material_name(document: dict[str, object], requested_material: str | Non
     return next(iter(material_names.values()))
 
 
+def pack_skin_normal(value: object, vertex_index: int) -> int:
+    normal = vector(value, 3, f"vertex {vertex_index} normal")
+    length = math.hypot(*normal)
+    if length == 0.0:
+        return 0
+    return sum((round(127 * (component / length)) & 0xFF) << (8 * axis)
+               for axis, component in enumerate(normal))
+
+
 def build_mesh(
     document: dict[str, object],
     bone_count: int,
     requested_material: str | None = None,
+    *,
+    include_normals: bool = False,
 ) -> bytes:
     lods = document.get("lods")
     if not isinstance(lods, list) or not lods or not isinstance(lods[0], dict):
@@ -164,7 +176,7 @@ def build_mesh(
         raise ValueError("LOD0 must use the skin shader and contain meshes")
     material_name = get_material_name(document, requested_material)
 
-    vertices: list[tuple[list[float], list[float], int, tuple[int, int, int, int]]] = []
+    vertices = []
     indices: list[int] = []
     for mesh_index, mesh in enumerate(lod["meshes"]):
         if not isinstance(mesh, dict) or not isinstance(mesh.get("submeshes"), list):
@@ -192,7 +204,8 @@ def build_mesh(
                 if not isinstance(colour, int) or colour < 0 or colour > 0xFFFFFFFF:
                     raise ValueError("vertex colour must be an unsigned 32-bit integer")
                 skin = reduce_weights(palette, vertex.get("bones"), vertex.get("weights"), bone_count)
-                vertices.append((position, uv, colour, skin))
+                normal = pack_skin_normal(vertex.get("normal"), vertex_index) if include_normals else 0
+                vertices.append((position, uv, colour, skin, normal))
             local_indices = triangulate_strip(submesh.get("triangle_strip"), len(source_vertices))
             indices.extend(base_vertex + index for index in local_indices)
 
@@ -202,16 +215,16 @@ def build_mesh(
         struct.pack(
             "<6I",
             PMES_MAGIC,
-            PMES_VERSION,
+            PMES_SKIN_NORMAL_VERSION if include_normals else PMES_VERSION,
             len(vertices),
             len(indices),
             PMES_SKIN_TEXTURE_VERTEX_SIZE,
             PMES_FORMAT_SKIN_TEXTURE_COLOUR_XYZ,
         )
     )
-    for position, uv, colour, skin in vertices:
+    for position, uv, colour, skin, normal in vertices:
         bone0, bone1, weight0, weight1 = skin
-        payload.extend(struct.pack("<ffIfff4BI", uv[0], uv[1], colour, *position, bone0, bone1, weight0, weight1, 0))
+        payload.extend(struct.pack("<ffIfff4BI", uv[0], uv[1], colour, *position, bone0, bone1, weight0, weight1, normal))
     payload.extend(struct.pack(f"<{len(indices)}H", *indices))
     return bytes(payload)
 

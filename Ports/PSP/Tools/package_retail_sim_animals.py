@@ -62,7 +62,7 @@ def bake_animal(tool: Path, install: Path, spawn: dict, output: Path) -> dict:
         keys = retail_file(install, f"Data/Models/{library_id}.tkl")
         textures = retail_file(install, f"Data/Matlibs/{library_id}.ttl")
         dump = run_export(tool, "-psp-dump", model, scratch / "model.json")
-        geometry = bake_geometry(dump, output)
+        geometry = bake_geometry(dump, output, include_normals=True)
         for mesh in geometry["meshes"]:
             target = (output / mesh["path"]).with_suffix(".ptex")
             dds = scratch / "mesh.dds"

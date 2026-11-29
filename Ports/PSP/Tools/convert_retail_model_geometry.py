@@ -12,7 +12,7 @@ from convert_barnyard_skin import publish_outputs
 from convert_tmd_dump import build_mesh, build_skeleton
 
 
-def bake_geometry(document: dict, destination: Path) -> dict:
+def bake_geometry(document: dict, destination: Path, *, include_normals: bool = False) -> dict:
     if document.get("version") != 1:
         raise ValueError("unsupported TMDL model dump")
     skeleton = build_skeleton(document)
@@ -36,7 +36,7 @@ def bake_geometry(document: dict, destination: Path) -> dict:
         skeleton_path.write_bytes(skeleton)
         outputs = [(skeleton_path, destination / skeleton_path.name)]
         for index, (material, texture) in enumerate(materials.values()):
-            data = build_mesh(document, bone_count, material)
+            data = build_mesh(document, bone_count, material, include_normals=include_normals)
             filename = f"mesh-{index:03}.pmes"
             stage = scratch / filename
             stage.write_bytes(data)

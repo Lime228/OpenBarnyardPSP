@@ -275,7 +275,8 @@ TBOOL ExportPSPModelDump( const TCHAR* a_pInputPath, const TCHAR* a_pOutputPath,
 			for ( TSIZE vertex = 0; vertex < aVertices.size(); vertex++ )
 			{
 				const TTMDWin::Vertex& rVertex = pVertexUpload->m_pVertices[ aVertices[ vertex ] ];
-			oOutput << "          { \"position\": [" << rVertex.Position.x << ", " << rVertex.Position.y << ", " << rVertex.Position.z
+				oOutput << "          { \"position\": [" << rVertex.Position.x << ", " << rVertex.Position.y << ", " << rVertex.Position.z
+				        << "], \"normal\": [" << rVertex.Normal.x << ", " << rVertex.Normal.y << ", " << rVertex.Normal.z
 				        << "], \"uv\": [" << rVertex.UV.x << ", " << rVertex.UV.y << "], \"bones\": ["
 			        << TUINT( rVertex.Bones[ 0 ] / 3 ) << ", " << TUINT( rVertex.Bones[ 1 ] / 3 ) << ", "
 			        << TUINT( rVertex.Bones[ 2 ] / 3 ) << ", " << TUINT( rVertex.Bones[ 3 ] / 3 ) << "], \"weights\": ["
