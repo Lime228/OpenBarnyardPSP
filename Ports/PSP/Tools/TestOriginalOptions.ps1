@@ -17,6 +17,7 @@ param(
     [switch] $CheckMainGameMovement,
     [switch] $CheckMainGameMiles,
     [switch] $CheckMainGameShadows,
+    [switch] $CheckMainGameLighting,
     [switch] $CheckMainGameCollision,
     [switch] $CheckMainGameCamera,
     [switch] $CheckMainGameRegions,
@@ -78,6 +79,10 @@ if ($CheckMainGameMiles -and (-not $CheckMainGameScene -or
 if ($CheckMainGameShadows -and (-not $CheckMainGameMiles -or
     -not (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Particles\shadow.pshs') -PathType Leaf))) {
     throw 'Use -CheckMainGameShadows with -CheckMainGameMiles and the staged original shadow.'
+}
+if ($CheckMainGameLighting -and (-not $CheckMainGameMiles -or
+    -not (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Terrain\EnvMain\Sky\light.pslt') -PathType Leaf))) {
+    throw 'Use -CheckMainGameLighting with -CheckMainGameMiles and the staged EnvMain lighting profile.'
 }
 if ($CheckMainGameCollision -and -not $CheckMainGameScene) {
     throw 'Use -CheckMainGameCollision with -CheckMainGameScene.'
@@ -371,6 +376,10 @@ function Test-MainGameRegions([hashtable] $Scene) {
 function Test-MainGameMiles([hashtable] $Scene) {
     $actor = @{ sim_miles_loaded = 1; sim_miles_draws = 2 }
     if ($CheckMainGameShadows) { $actor.sim_shadow_draws = 2 }
+    if ($CheckMainGameLighting) {
+        $actor.sim_player_lighting = 1
+        $actor.sim_miles_lighting = 1
+    }
     if (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Units\miles\exclamation.psmk') -PathType Leaf) {
         $actor.sim_marker_draws = 1
     }
@@ -390,6 +399,7 @@ function Test-MainGameMiles([hashtable] $Scene) {
     }
     "Miles drew both original meshes at ($($after.sim_miles_position)), with $($after.sim_miles_pose_updates) idle pose updates."
     if ($CheckMainGameShadows) { "Rendered $($after.sim_shadow_draws) original character shadows in EnvMain." }
+    if ($CheckMainGameLighting) { 'Applied the original EnvMain character lighting to the player and Miles.' }
     if ($Capture) { Send-Key Screenshot }
 }
 
