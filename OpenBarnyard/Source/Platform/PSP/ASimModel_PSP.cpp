@@ -1,12 +1,36 @@
 #include "pch.h"
 #include "ASimModel_PSP.h"
 
+#include <File/TFile.h>
 #include <Platform/PSP/TModelFactory_PSP.h>
 #include <Platform/PSP/TSkeletonFactory_PSP.h>
 #include <Platform/PSP/TTextureFactory_PSP.h>
 #include <Toshi/TStringManager.h>
 
 TOSHI_NAMESPACE_USING
+
+static TBOOL AReadSkinLightBinding_PSP( const TCHAR* a_szPath, TUINT a_uiCostume, TUINT a_uiCostumeCount,
+                                      TINT ( &a_rProfiles )[ ASimModel_PSP::NUM_MESHES ] )
+{
+	TFile* pFile = TFile::Create( a_szPath, TFILEMODE_READ | TFILEMODE_NOBUFFER );
+	if ( pFile == TNULL )
+		return TTRUE;
+
+	TUINT32 aHeader[ 3 ];
+	TUINT8 aProfiles[ 7 ][ ASimModel_PSP::NUM_MESHES ];
+	const TSIZE uiBindingBytes = a_uiCostumeCount * sizeof( aProfiles[ 0 ] );
+	const TBOOL bRead = a_uiCostume < a_uiCostumeCount && a_uiCostumeCount <= TARRAYSIZE( aProfiles ) &&
+	                    pFile->GetSize() == sizeof( aHeader ) + uiBindingBytes &&
+	                    pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
+	                    aHeader[ 0 ] == 0x4d4c5350 && aHeader[ 1 ] == 1 && aHeader[ 2 ] == a_uiCostumeCount &&
+	                    pFile->Read( aProfiles, uiBindingBytes ) == uiBindingBytes;
+	pFile->Destroy();
+	if ( !bRead )
+		return TFALSE;
+	for ( TSIZE i = 0; i < TARRAYSIZE( a_rProfiles ); i++ )
+		a_rProfiles[ i ] = aProfiles[ a_uiCostume ][ i ];
+	return TTRUE;
+}
 
 TBOOL ASimModel_PSP::LoadRig( const TCHAR* a_szRoot, TCHAR* a_szPath, TSIZE a_uiPathCapacity )
 {
@@ -20,10 +44,30 @@ TBOOL ASimModel_PSP::LoadMeshes( const TCHAR* a_szRoot, TCHAR* a_szPath, TSIZE a
 {
 	const TModelFactory_PSP oModelFactory;
 	const TTextureFactory_PSP oTextureFactory;
+	TINT aLightProfiles[ NUM_MESHES ] = { -1, -1 };
+	if ( m_pLighting != TNULL )
+	{
+		TStringManager::String8Format( a_szPath, a_uiPathCapacity, "%s/skin-light.pslm", a_szRoot );
+		if ( !AReadSkinLightBinding_PSP( a_szPath, a_uiCostume, a_iCostumeMesh >= 0 ? 7 : 1, aLightProfiles ) )
+			return TFALSE;
+	}
 	for ( TUINT i = 0; i < NUM_MESHES; i++ )
 	{
 		TStringManager::String8Format( a_szPath, a_uiPathCapacity, "%s/mesh-%03u.pmes", a_szRoot, i );
-		if ( !oModelFactory.CreateModelFromFile( m_aModels[ i ], a_szPath ) || !m_aSkins[ i ].Create( &m_aModels[ i ], &m_Skeleton ) )
+		if ( !oModelFactory.CreateModelFromFile( m_aModels[ i ], a_szPath ) )
+			return TFALSE;
+		const TBOOL bUseLightMaps = aLightProfiles[ i ] >= 0 && m_aModels[ i ].HasNormals();
+		if ( bUseLightMaps )
+		{
+			const TUINT uiProfile = TUINT( aLightProfiles[ i ] );
+			TStringManager::String8Format( a_szPath, a_uiPathCapacity, "local:Data/Lighting/Skin/shadow-%02u.ptex", uiProfile );
+			if ( !oTextureFactory.CreateTextureFromFile( m_aShadowMaps[ i ], a_szPath ) )
+				return TFALSE;
+			TStringManager::String8Format( a_szPath, a_uiPathCapacity, "local:Data/Lighting/Skin/highlight-%02u.ptex", uiProfile );
+			if ( !oTextureFactory.CreateTextureFromFile( m_aHighlightMaps[ i ], a_szPath ) )
+				return TFALSE;
+		}
+		if ( !m_aSkins[ i ].Create( &m_aModels[ i ], &m_Skeleton, bUseLightMaps ) )
 			return TFALSE;
 
 		if ( TINT( i ) == a_iCostumeMesh )
@@ -43,6 +87,8 @@ void ASimModel_PSP::Unload()
 		m_aSkins[ i ].Destroy();
 		m_aModels[ i ].Unload();
 		m_aTextures[ i ].Unload();
+		m_aShadowMaps[ i ].Unload();
+		m_aHighlightMaps[ i ].Unload();
 	}
 	m_Pose.Destroy();
 	m_Skeleton.Unload();
@@ -102,7 +148,7 @@ TBOOL ASimModel_PSP::UpdatePose( const TAnimationClip_PSP& a_rClip, TUINT a_uiTi
 	return TTRUE;
 }
 
-TUINT ASimModel_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera ) const
+TUINT ASimModel_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera, TUINT& a_rLightMapDraws ) const
 {
 	static const TRenderMaterial_PSP s_Material = {
 		TTRUE, TRENDERTEXTUREFUNCTION_PSP_MODULATE, TRENDERCULLMODE_PSP_NONE, TRENDERALPHAMODE_PSP_OPAQUE,
@@ -112,8 +158,18 @@ TUINT ASimModel_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCam
 	for ( TUINT i = 0; i < NUM_MESHES; i++ )
 	{
 		const auto* pVertices = m_aSkins[ i ].GetVertices();
-		if ( pVertices != TNULL && a_rRenderer.DrawSkinnedModel( m_aModels[ i ], *pVertices, m_World, s_Material, &m_aTextures[ i ], a_rCamera ) )
+		if ( pVertices == TNULL )
+			continue;
+		TRenderSkinLightMaps_PSP oLightMaps;
+		const TBOOL bHasMaps = m_pLighting != TNULL && m_aShadowMaps[ i ].GetImageData() != TNULL;
+		if ( bHasMaps )
+			oLightMaps = { &m_aShadowMaps[ i ], &m_aHighlightMaps[ i ], m_pLighting->vDirection, m_aSkins[ i ].GetRadius() };
+		TBOOL bMapsDrawn;
+		if ( a_rRenderer.DrawSkinnedModel( m_aModels[ i ], *pVertices, m_World, s_Material, &m_aTextures[ i ], a_rCamera,
+		                                 bHasMaps ? &oLightMaps : TNULL, &bMapsDrawn ) )
 			uiDraws++;
+		if ( bMapsDrawn )
+			a_rLightMapDraws++;
 	}
 	return uiDraws;
 }

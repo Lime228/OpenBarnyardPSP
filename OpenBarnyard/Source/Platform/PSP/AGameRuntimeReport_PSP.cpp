@@ -91,7 +91,7 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.uiControllerNonZeroButtonSamples = rController.GetNonZeroButtonSamples_PSP();
 	}
 
-	static TCHAR s_aReportBuffer_PSP[ 5120 ];
+	static TCHAR s_aReportBuffer_PSP[ 5248 ];
 	TCHAR szActorDraws[ AGameRuntimeReport_PSP::MAX_OPENING_SHOTS * 11 + 1 ];
 	TCHAR szContinuationDraws[ sizeof( szActorDraws ) ];
 	TSIZE uiActorOffset = 0;
@@ -244,6 +244,8 @@ void AWriteGameRuntimeReport_PSP()
 		"sim_miles_loaded=%d\n"
 		"sim_player_lighting=%d\n"
 		"sim_miles_lighting=%d\n"
+		"sim_player_light_maps=%u\n"
+		"sim_miles_light_maps=%u\n"
 		"sim_miles_draws=%u\n"
 		"sim_miles_pose_updates=%u\n"
 		"sim_shadow_draws=%u\n"
@@ -439,6 +441,8 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.bSimMilesLoaded,
 		s_GameRuntimeReport_PSP.bSimPlayerLighting,
 		s_GameRuntimeReport_PSP.bSimMilesLighting,
+		s_GameRuntimeReport_PSP.uiSimPlayerLightMaps,
+		s_GameRuntimeReport_PSP.uiSimMilesLightMaps,
 		s_GameRuntimeReport_PSP.uiSimMilesDraws,
 		s_GameRuntimeReport_PSP.uiSimMilesPoseUpdates,
 		s_GameRuntimeReport_PSP.uiSimShadowDraws,

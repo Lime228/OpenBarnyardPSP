@@ -215,7 +215,8 @@ TBOOL ASimPlayer_PSP::UpdatePose()
 	return m_Model.UpdatePose( m_aClips[ m_eMotion ], TUINT( m_fAnimationTime * 1000.0f ) );
 }
 
-TUINT ASimPlayer_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera ) const
+TUINT ASimPlayer_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera,
+                             TUINT& a_rLightMapDraws ) const
 {
-	return m_Model.Render( a_rRenderer, a_rCamera );
+	return m_Model.Render( a_rRenderer, a_rCamera, a_rLightMapDraws );
 }

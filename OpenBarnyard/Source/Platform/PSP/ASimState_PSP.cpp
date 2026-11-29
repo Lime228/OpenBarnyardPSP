@@ -330,8 +330,9 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	rReport.uiSimShadowDraws = m_Shadows.Render( m_PlayerShadow, rRenderer, m_Camera );
 	if ( m_Miles.IsNearby() && m_Shadows.Render( m_MilesShadow, rRenderer, m_Camera ) )
 		rReport.uiSimShadowDraws++;
-	rReport.uiSimPlayerDraws = m_Player.Render( rRenderer, m_Camera );
-	rReport.uiSimMilesDraws = m_Miles.Render( rRenderer, m_Camera );
+	rReport.uiSimPlayerLightMaps = rReport.uiSimMilesLightMaps = 0;
+	rReport.uiSimPlayerDraws = m_Player.Render( rRenderer, m_Camera, rReport.uiSimPlayerLightMaps );
+	rReport.uiSimMilesDraws = m_Miles.Render( rRenderer, m_Camera, rReport.uiSimMilesLightMaps );
 	rReport.uiSimMarkerDraws = m_Miles.RenderMarker( rRenderer, m_Camera );
 	if ( rReport.bSimFogActive )
 		rRenderer.ClearFog();

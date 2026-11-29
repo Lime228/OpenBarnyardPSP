@@ -681,6 +681,7 @@ TBOOL AStartSSeqOpening_PSP()
 	rReport.uiSimTerrainDraws = 0;
 	rReport.uiSimSkyDraws = 0;
 	rReport.uiSimPlayerDraws = 0;
+	rReport.uiSimPlayerLightMaps = rReport.uiSimMilesLightMaps = 0;
 	for ( TUINT& ruiDraws : rReport.auiNewGameActorDraws )
 		ruiDraws = 0;
 	for ( TUINT& ruiDraws : rReport.auiNewGameContinuationActorDraws )

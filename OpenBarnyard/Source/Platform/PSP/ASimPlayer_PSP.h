@@ -14,7 +14,8 @@ public:
 	void Unload();
 	TBOOL Update( TFLOAT a_fDeltaTime, const Toshi::TVector2& a_rStick, const Toshi::TRenderCamera_PSP& a_rCamera,
 	              const ATerrainCollision_PSP& a_rCollision );
-	TUINT Render( Toshi::TRenderInterface_PSP& a_rRenderer, const Toshi::TRenderCamera_PSP& a_rCamera ) const;
+	TUINT Render( Toshi::TRenderInterface_PSP& a_rRenderer, const Toshi::TRenderCamera_PSP& a_rCamera,
+	              TUINT& a_rLightMapDraws ) const;
 	const TCHAR* GetFailedPath() const { return m_szPath; }
 	const Toshi::TVector4& GetPosition() const { return m_vPosition; }
 	const Toshi::TVector4& GetFacing() const { return m_vFacing; }

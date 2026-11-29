@@ -234,9 +234,10 @@ TBOOL ASimAnimal_PSP::Update( TFLOAT a_fDeltaTime, const TVector4& a_rPlayerPosi
 	return TTRUE;
 }
 
-TUINT ASimAnimal_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera ) const
+TUINT ASimAnimal_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera,
+                             TUINT& a_rLightMapDraws ) const
 {
-	return m_bNearby ? m_Model.Render( a_rRenderer, a_rCamera ) : 0;
+	return m_bNearby ? m_Model.Render( a_rRenderer, a_rCamera, a_rLightMapDraws ) : 0;
 }
 
 TBOOL ASimAnimal_PSP::RenderMarker( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera ) const
