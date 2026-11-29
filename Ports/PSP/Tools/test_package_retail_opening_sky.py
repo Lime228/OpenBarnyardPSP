@@ -15,6 +15,8 @@ class OpeningSkyTests(unittest.TestCase):
         struct.pack_into("<I", second, 8 + 0x114, 16)
         struct.pack_into("<i", second, 8 + 0x124, 1)
         struct.pack_into("<f", second, 8 + 0x144, 0.05)
+        struct.pack_into("<3f", second, 8 + 0x40, 134.0, 222.0, 251.0)
+        struct.pack_into("<2f", second, 8 + 0x11C, 50.0, 150.0)
         struct.pack_into("<4f", second, 8 + 0x90, 90, 137, 230, 0)
 
         def chunk(tag: bytes, payload: bytes) -> bytes:
@@ -32,6 +34,8 @@ class OpeningSkyTests(unittest.TestCase):
         self.assertEqual(profile["texture_index"], 1)
         self.assertEqual(profile["colour_matrix"][0][:3], (90, 137, 230))
         self.assertAlmostEqual(profile["rotation_speed"], 0.05)
+        self.assertEqual((profile["fog_start"], profile["fog_end"]), (50.0, 150.0))
+        self.assertEqual(profile["fog_colour"], (134, 222, 251))
 
     def test_dome_keeps_original_horizon_and_zenith_on_both_halves(self):
         zenith, horizon = (90, 137, 230, 0), (190, 236, 251, 0)

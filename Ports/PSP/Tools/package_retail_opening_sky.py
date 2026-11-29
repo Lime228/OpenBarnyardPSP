@@ -35,8 +35,15 @@ def read_time_fx(source: Path, symbols: dict, phase: int = 1) -> dict:
         raise ValueError("invalid original sky texture index or rotation speed")
     if any(not 0.0 <= channel <= 255.0 for row in colour_matrix + light_matrix for channel in row[:3]):
         raise ValueError("invalid original sky colour")
+    fog_colour = struct.unpack_from("<3f", fx, 0x40)
+    fog_start, fog_end = struct.unpack_from("<2f", fx, 0x11C)
+    if not 0.0 <= fog_start < fog_end or not math.isfinite(fog_end) or any(
+        not 0.0 <= channel <= 255.0 for channel in fog_colour
+    ):
+        raise ValueError("invalid original fog profile")
     return {"name": name, "colour_matrix": colour_matrix, "light_matrix": light_matrix,
-            "texture_index": index, "rotation_speed": rotation_speed}
+            "texture_index": index, "rotation_speed": rotation_speed,
+            "fog_start": fog_start, "fog_end": fog_end, "fog_colour": tuple(round(channel) for channel in fog_colour)}
 
 
 def bake_dome(matrix: list) -> dict:
@@ -87,9 +94,13 @@ def package(tool: Path, install: Path, output: Path, phase: int = 1) -> dict:
     (output / "sky-base.pmes").write_bytes(payload)
     clouds = write_model(bake_dome(fx["light_matrix"]), output / "sky-clouds.pmes")
     (output / "sky.psky").write_bytes(struct.pack("<4sIf", b"PSKY", 1, fx["rotation_speed"]))
+    red, green, blue = fx["fog_colour"]
+    fog_argb = 0xFF000000 | (red << 16) | (green << 8) | blue
+    (output / "fog.psfg").write_bytes(struct.pack("<4sIffI", b"PSFG", 1, fx["fog_start"], fx["fog_end"], fog_argb))
     report = {"time_fx": fx["name"], "texture": texture_name, "colour_matrix": fx["colour_matrix"],
               "rotation_speed": fx["rotation_speed"], "texture_width": texture["width"],
-              "texture_height": texture["height"], "bytes": len(payload) + clouds["bytes"] + texture["bytes"]}
+              "texture_height": texture["height"], "fog_start": fx["fog_start"], "fog_end": fx["fog_end"],
+              "fog_colour": fx["fog_colour"], "bytes": len(payload) + clouds["bytes"] + texture["bytes"]}
     (output / "sky.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 

@@ -1326,6 +1326,10 @@ if ($MainGameScene) {
     foreach ($name in 'sky.psky', 'sky-base.pmes', 'sky-clouds.pmes', 'sky-clouds.ptex') {
         Copy-Item -LiteralPath (Join-Path $sky $name) -Destination $skyDestination -Force
     }
+    $fog = Join-Path $sky 'fog.psfg'
+    if (Test-Path -LiteralPath $fog -PathType Leaf) {
+        Copy-Item -LiteralPath $fog -Destination $skyDestination -Force
+    }
 
     $playerRoot = Join-Path $MainGameDirectory 'Player'
     $players = Get-Content -LiteralPath (Join-Path $playerRoot 'sim_players.json') -Raw | ConvertFrom-Json
