@@ -162,7 +162,7 @@ static const TCHAR* FindTexture_PSPModel(
 	return TNULL;
 }
 
-TBOOL ExportPSPModelDump( const TCHAR* a_pInputPath, const TCHAR* a_pOutputPath, const TCHAR* a_pModelName )
+TBOOL ExportPSPModelDump( const TCHAR* a_pInputPath, const TCHAR* a_pOutputPath, const TCHAR* a_pModelName, TINT a_iLOD )
 {
 	if ( a_pInputPath == TNULL || a_pOutputPath == TNULL )
 		return TFALSE;
@@ -183,7 +183,7 @@ TBOOL ExportPSPModelDump( const TCHAR* a_pInputPath, const TCHAR* a_pOutputPath,
 	auto oMaterials = pSymbols->Find<TTMDBase::MaterialsHeader>( pSections, ( strPrefix + "Materials" ).c_str() );
 	if ( !oFileHeader || !oHeader || !oSkeleton || !oMaterials ||
 	     oFileHeader.get()->m_uiMagic != TFourCC( "TMDL" ) ||
-	     oHeader.get()->m_iNumLODs <= 0 ||
+	     a_iLOD < 0 || a_iLOD >= oHeader.get()->m_iNumLODs ||
 	     oMaterials.get()->iNumMaterials <= 0 || oMaterials.get()->iNumMaterials > 4096 ||
 	     !ValidateSkeleton_PSP( *oSkeleton.get() ) )
 	{
@@ -191,18 +191,21 @@ TBOOL ExportPSPModelDump( const TCHAR* a_pInputPath, const TCHAR* a_pOutputPath,
 		return TFALSE;
 	}
 
-	const TTMDWin::TRBLODHeader* pLOD = oHeader.get()->GetLOD( 0 );
+	const TTMDWin::TRBLODHeader* pLOD = oHeader.get()->GetLOD( a_iLOD );
 	const TINT iMeshCount = pLOD->m_iMeshCount1 + pLOD->m_iMeshCount2;
 	if ( pLOD->m_eShader != TTMDBase::SHADERTYPE_SKIN || iMeshCount <= 0 )
 	{
-		TERROR( "PSP model dump rejected LOD0 (shader=%u meshes=%d)\n", TUINT( pLOD->m_eShader ), iMeshCount );
+		TERROR( "PSP model dump rejected LOD%d (shader=%u meshes=%d)\n", a_iLOD, TUINT( pLOD->m_eShader ), iMeshCount );
 		return TFALSE;
 	}
 
 	std::ostringstream oOutput;
 	oOutput.imbue( std::locale::classic() );
 	oOutput << std::setprecision( 9 );
-	oOutput << "{\n  \"version\": 1,\n  \"skeleton\": [\n";
+	const TVector3& rOrigin = pLOD->m_RenderVolume.GetOrigin();
+	oOutput << "{\n  \"version\": 1,\n  \"lod_count\": " << oHeader.get()->m_iNumLODs
+	        << ",\n  \"render_sphere\": [" << rOrigin.x << ", " << rOrigin.y << ", " << rOrigin.z
+	        << ", " << pLOD->m_RenderVolume.GetRadius() << "],\n  \"skeleton\": [\n";
 	for ( TINT i = 0; i < oSkeleton.get()->GetBoneCount(); i++ )
 	{
 		const TSkeletonBone* pBone = oSkeleton.get()->GetBone( i );
@@ -214,7 +217,15 @@ TBOOL ExportPSPModelDump( const TCHAR* a_pInputPath, const TCHAR* a_pOutputPath,
 		if ( pBone->GetParentBone() < 0 ) oOutput << "null";
 		else oOutput << pBone->GetParentBone();
 		oOutput << ", \"translation\": [" << rPosition.x << ", " << rPosition.y << ", " << rPosition.z
-		        << "], \"rotation\": [" << rRotation.x << ", " << rRotation.y << ", " << rRotation.z << ", " << rRotation.w << "] }";
+		        << "], \"rotation\": [" << rRotation.x << ", " << rRotation.y << ", " << rRotation.z << ", " << rRotation.w
+		        << "], \"bind_matrix\": [";
+		for ( TINT basis = 0; basis < 4; basis++ )
+		{
+			if ( basis != 0 ) oOutput << ", ";
+			const TVector4& rBasis = pBone->GetTransform().AsBasisVector4( basis );
+			oOutput << "[" << rBasis.x << ", " << rBasis.y << ", " << rBasis.z << ", " << rBasis.w << "]";
+		}
+		oOutput << "] }";
 		if ( i + 1 != oSkeleton.get()->GetBoneCount() ) oOutput << ',';
 		oOutput << '\n';
 	}
@@ -222,7 +233,7 @@ TBOOL ExportPSPModelDump( const TCHAR* a_pInputPath, const TCHAR* a_pOutputPath,
 
 	for ( TINT mesh = 0; mesh < iMeshCount; mesh++ )
 	{
-		const std::string strSymbolName = strPrefix + "LOD0_Mesh_" + std::to_string( mesh );
+		const std::string strSymbolName = strPrefix + "LOD" + std::to_string( a_iLOD ) + "_Mesh_" + std::to_string( mesh );
 		auto oMesh = pSymbols->Find<TTMDWin::TRBMeshLODHeader>( pSections, strSymbolName.c_str() );
 		if ( !oMesh || oMesh.get()->m_uiNumSubMeshes == 0 || oMesh.get()->m_pSubMeshes == TNULL )
 		{

@@ -385,7 +385,8 @@ int main( int argc, char** argv )
 		}
 		if ( !ExportPSPModelDump(
 		         strPSPDumpFile.GetString(), strOutPath.GetString(),
-		         strPSPModelName ? strPSPModelName.GetString() : TNULL
+		         strPSPModelName ? strPSPModelName.GetString() : TNULL,
+		         commandLine.HasParameter( "-psp-low-lod" ) ? 1 : 0
 		     ) )
 		{
 			TERROR( "Unable to export PSP TMD dump\n" );
