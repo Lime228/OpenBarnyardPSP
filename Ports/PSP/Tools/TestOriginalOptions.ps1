@@ -752,7 +752,6 @@ try {
                     "Resolved the original park2 start and queried ground Y $ground against $triangles original EnvMain collision triangles."
                 }
                 if ($CheckMainGameScene) {
-                    Start-Sleep -Milliseconds 2500
                     $terrainMeshes = if ($CheckMainGameInstances) { 445 } else { 388 }
                     $terrainTextures = if ($CheckMainGameInstances) { 152 } else { 128 }
                     $expectedScene = @{
@@ -762,8 +761,8 @@ try {
                     if (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Terrain\EnvMain\Sky\fog.psfg') -PathType Leaf) {
                         $expectedScene.sim_fog_active = 1
                     }
-                    $scene = Wait-Menu 'sim-world-ready' -1 $expectedScene
-                    if ([int]$scene.sim_frames -le [int]$complete.sim_frames -or [int]$scene.sim_terrain_draws -le 0) {
+                    $scene = Wait-Menu 'sim-world-ready' -1 $expectedScene 20 ([int]$complete.sim_frames)
+                    if ([int]$scene.sim_terrain_draws -le 0) {
                         throw "The EnvMain scene did not continue rendering. See $gameLog"
                     }
                     if ([int]$scene.render_main_peak -gt [int]$scene.render_main_budget) {
