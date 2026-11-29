@@ -19,6 +19,7 @@ param(
     [switch] $CheckMainGameShadows,
     [switch] $CheckMainGameLighting,
     [switch] $CheckMainGameSkinMaps,
+    [switch] $CheckMainGameTrees,
     [switch] $CheckMainGameCollision,
     [switch] $CheckMainGameCamera,
     [switch] $CheckMainGameRegions,
@@ -88,6 +89,10 @@ if ($CheckMainGameLighting -and (-not $CheckMainGameMiles -or
 if ($CheckMainGameSkinMaps -and (-not $CheckMainGameLighting -or
     -not (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Units\miles\skin-light.pslm') -PathType Leaf))) {
     throw 'Use -CheckMainGameSkinMaps with -CheckMainGameLighting and the staged skin-light pack.'
+}
+if ($CheckMainGameTrees -and (-not $CheckMainGameScene -or
+    -not (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Terrain\EnvMain\Trees\trees.pstm') -PathType Leaf))) {
+    throw 'Use -CheckMainGameTrees with -CheckMainGameScene and the staged tree catalog.'
 }
 if ($CheckMainGameCollision -and -not $CheckMainGameScene) {
     throw 'Use -CheckMainGameCollision with -CheckMainGameScene.'
@@ -464,6 +469,15 @@ function Test-MainGameCollisionStreaming([hashtable] $Road) {
     "xroad unloaded Forest and returned to $roadBytes resident collision bytes. Peak was $($returned.sim_collision_peak_bytes) bytes."
 }
 
+function Test-MainGameTrees([hashtable] $Scene, [int] $Resident) {
+    $treeCount = [int]$Scene.sim_trees_drawn
+    $meshDraws = [int]$Scene.sim_tree_draws
+    if ([int]$Scene.sim_trees_resident -ne $Resident -or $treeCount -le 0 -or $treeCount -gt 240 -or $meshDraws -lt $treeCount) {
+        throw "Incorrect original tree rendering for $($Scene.sim_terrain_row). See $gameLog"
+    }
+    "Rendered $treeCount of $Resident original trees and bushes in $($Scene.sim_terrain_row) with $meshDraws mesh draws."
+}
+
 function Test-MainGameForest([hashtable] $East) {
     # Original xroadeast track curves around the hill before crossing into Forest.
     $status = $East
@@ -490,6 +504,7 @@ function Test-MainGameForest([hashtable] $East) {
         throw "Forest did not load its visual pack and original four-cell collision set. See $gameLog"
     }
     if ($Capture) { Send-Key Screenshot }
+    if ($CheckMainGameTrees) { Test-MainGameTrees $forest 341 }
     "Reached Forest at ($($forest.sim_player_position)), $($forest.sim_terrain_meshes) meshes and $($forest.sim_collision_resident_bytes) resident collision bytes in four files."
 }
 
@@ -780,6 +795,7 @@ try {
                     }
                     if ($Capture) { Send-Key Screenshot }
                     "Rendered $($scene.sim_frames) EnvMain frames with $($scene.sim_terrain_draws) terrain draws and two gameplay player meshes."
+                    if ($CheckMainGameTrees) { Test-MainGameTrees $scene 413 }
                     if ($CheckMainGameMovement) { Test-MainGameMovement $scene }
                     if ($CheckMainGameCollision) { Test-MainGameCollision (Read-GameLog) }
                     if ($CheckMainGameRegions) { Test-MainGameRegions (Read-GameLog) }
