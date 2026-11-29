@@ -15,7 +15,7 @@ from convert_retail_sequence_models import texture_key
 from finalize_frontend_terrain_pack import finalize
 from inventory_retail_models import run_export, run_tmdl
 from inventory_retail_sequence import retail_file
-from package_sequence_terrain import package as package_terrain
+from package_sequence_terrain import load_world_lighting, package as package_terrain
 
 
 class InstanceSources:
@@ -101,7 +101,8 @@ def package(workspace: Path, sources: InstanceSources, row: str) -> dict:
     combined = workspace / f"envmain-{row.casefold()}-with-instances.json"
     combined.write_text(json.dumps(terrain, indent=2) + "\n", encoding="utf-8")
     destination = workspace / f"TerrainPack_{row}WithInstances"
-    report = package_terrain(combined, destination, envmain_dawn=True)
+    lighting = load_world_lighting(workspace / "Sky" / "sky.json")
+    report = package_terrain(combined, destination, envmain_dawn=True, world_lighting=lighting)
     report["instance_count"] = total_instances
     report["instance_model_count"] = len(models)
     report["instance_draw_groups"] = sum(entry["meshes"] for entry in report["packs"][original_packs:])

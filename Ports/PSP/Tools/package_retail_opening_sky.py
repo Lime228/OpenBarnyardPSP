@@ -36,6 +36,7 @@ def read_character_lighting(sections, follow, symbols, weather_section, weather_
     shadow = tuple(unit(channel * multiplier / 255.0) for channel, multiplier in zip(shadow, shadow_scale))
     ambient = tuple(unit(channel * multiplier / 255.0) for channel, multiplier in zip(ambient, ambient_scale))
     return {"direction": tuple(component / length for component in direction),
+            "world_shadow": shadow, "world_ambient": ambient,
             "ambient": tuple(unit(channel * darkening) for channel in shadow),
             "diffuse": tuple(unit((bright - dark) * unit(intensity)) for bright, dark in zip(ambient, shadow))}
 
