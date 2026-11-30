@@ -17,6 +17,8 @@ static TUINT32 TModelGetVertexSize_PSP( TUINT32 a_uiFormat )
 			return sizeof( TModelTextureVertex_PSP );
 		case TMODELFORMAT_PSP_SKIN_TEXTURE_COLOUR_XYZ:
 			return sizeof( TModelSkinTextureVertex_PSP );
+		case TMODELFORMAT_PSP_TEXTURE_XYZ:
+			return sizeof( TModelTextureOnlyVertex_PSP );
 		default:
 			return 0;
 	}
@@ -40,6 +42,13 @@ static void TModelGetVertexPosition_PSP(
 	else if ( a_uiFormat == TMODELFORMAT_PSP_TEXTURE_COLOUR_XYZ )
 	{
 		const auto* pVertex = reinterpret_cast<const TModelTextureVertex_PSP*>( a_pVertex );
+		a_rfX = pVertex->fX;
+		a_rfY = pVertex->fY;
+		a_rfZ = pVertex->fZ;
+	}
+	else if ( a_uiFormat == TMODELFORMAT_PSP_TEXTURE_XYZ )
+	{
+		const auto* pVertex = reinterpret_cast<const TModelTextureOnlyVertex_PSP*>( a_pVertex );
 		a_rfX = pVertex->fX;
 		a_rfY = pVertex->fY;
 		a_rfZ = pVertex->fZ;

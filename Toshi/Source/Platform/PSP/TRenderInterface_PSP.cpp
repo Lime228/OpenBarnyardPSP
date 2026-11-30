@@ -20,17 +20,6 @@ void TRenderInterface::BeginEndSceneHAL()
 {
 }
 
-struct TRenderTextureVertex_PSP
-{
-	TFLOAT fU;
-	TFLOAT fV;
-	TFLOAT fX;
-	TFLOAT fY;
-	TFLOAT fZ;
-};
-
-static_assert( sizeof( TRenderTextureVertex_PSP ) == 20, "Unexpected PSP texture vertex layout" );
-
 struct TRenderTextureColourVertex_PSP
 {
 	TFLOAT  fU;
@@ -422,10 +411,10 @@ void TRenderInterface_PSP::BeginWorldModelBatch( const TRenderCamera_PSP& a_rCam
 }
 
 void TRenderInterface_PSP::DrawWorldModel( const TModel_PSP& a_rModel, const TMatrix44& a_rWorld,
-                                          const TRenderMaterial_PSP& a_rMaterial, const T2Texture* a_pTexture )
+                                          const TRenderMaterial_PSP& a_rMaterial, const T2Texture* a_pTexture, TUINT8 a_uiOpacity )
 {
 	TRenderLoadWorld_PSP( a_rWorld );
-	DrawModelGeometry( a_rModel, a_rMaterial, a_pTexture, 0xffffffff );
+	DrawModelGeometry( a_rModel, a_rMaterial, a_pTexture, ( TUINT32( a_uiOpacity ) << 24 ) | 0x00ffffff );
 }
 
 void TRenderInterface_PSP::DrawWorldTextureQuad( const T2Texture& a_rTexture, const TVector3 ( &a_rCorners )[ 4 ],
@@ -455,7 +444,8 @@ void TRenderInterface_PSP::DrawWorldTextureQuad( const T2Texture& a_rTexture, co
 void TRenderInterface_PSP::DrawModel( const TModel_PSP& a_rModel, TFLOAT a_fRotation, const T2Texture* a_pTexture )
 {
 	const TRenderMaterial_PSP oMaterial = {
-	    a_rModel.GetFormat() == TMODELFORMAT_PSP_TEXTURE_COLOUR_XYZ && a_pTexture != TNULL,
+	    a_pTexture != TNULL && ( a_rModel.GetFormat() == TMODELFORMAT_PSP_TEXTURE_COLOUR_XYZ ||
+	                             a_rModel.GetFormat() == TMODELFORMAT_PSP_TEXTURE_XYZ ),
 	    TRENDERTEXTUREFUNCTION_PSP_MODULATE,
 	    TRENDERCULLMODE_PSP_BACK,
 	    TRENDERALPHAMODE_PSP_OPAQUE,
@@ -529,8 +519,10 @@ void TRenderInterface_PSP::DrawModelGeometry( const TModel_PSP& a_rModel, const 
 {
 	const auto& rVertices = a_rModel.GetVertices();
 	const auto& rIndices  = a_rModel.GetIndices();
-	const TBOOL bHasTextureCoordinates = a_rModel.GetFormat() == TMODELFORMAT_PSP_TEXTURE_COLOUR_XYZ;
-	const TUINT16 uiExpectedVertexSize = TUINT16( bHasTextureCoordinates ? sizeof( TModelTextureVertex_PSP ) : sizeof( TModelVertex_PSP ) );
+	const TBOOL bTextureOnly = a_rModel.GetFormat() == TMODELFORMAT_PSP_TEXTURE_XYZ;
+	const TBOOL bHasTextureCoordinates = bTextureOnly || a_rModel.GetFormat() == TMODELFORMAT_PSP_TEXTURE_COLOUR_XYZ;
+	const TUINT16 uiExpectedVertexSize = bTextureOnly ? sizeof( TModelTextureOnlyVertex_PSP ) :
+	    ( bHasTextureCoordinates ? sizeof( TModelTextureVertex_PSP ) : sizeof( TModelVertex_PSP ) );
 	if ( !a_rModel.IsLoaded() ||
 	     rVertices.GetVertexSize() != uiExpectedVertexSize ||
 	     ( a_rMaterial.bTextureEnabled &&
@@ -539,7 +531,7 @@ void TRenderInterface_PSP::DrawModelGeometry( const TModel_PSP& a_rModel, const 
 	{
 		return;
 	}
-	const void* pVertexData = TRenderCreateModulatedVertices_PSP( a_rModel, a_uiColour );
+	const void* pVertexData = bTextureOnly ? rVertices.GetData() : TRenderCreateModulatedVertices_PSP( a_rModel, a_uiColour );
 	if ( pVertexData == TNULL )
 		return;
 
@@ -557,9 +549,22 @@ void TRenderInterface_PSP::DrawModelGeometry( const TModel_PSP& a_rModel, const 
 		sceGuDisable( GU_TEXTURE_2D );
 	TRenderSetCullMode_PSP( a_rMaterial.eCullMode );
 	TRenderSetAlphaMode_PSP( a_rMaterial.eAlphaMode );
+	if ( bTextureOnly )
+	{
+		sceGuAmbientColor( a_uiColour );
+		const TUINT8 uiOpacity = TUINT8( a_uiColour >> 24 );
+		if ( a_rMaterial.eAlphaMode == TRENDERALPHAMODE_PSP_MASK && uiOpacity < 0xff )
+		{
+			// Keep the original leaf cutout while the blended mesh fades.
+			sceGuAlphaFunc( GU_GREATER, uiOpacity / 2, 0xff );
+			sceGuEnable( GU_BLEND );
+			sceGuBlendFunc( GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0 );
+		}
+	}
 	sceGuEnable( GU_DEPTH_TEST );
 
-	const TINT iVertexFormat = GU_COLOR_8888 | GU_VERTEX_32BITF | GU_INDEX_16BIT | GU_TRANSFORM_3D |
+	const TINT iVertexFormat = GU_VERTEX_32BITF | GU_INDEX_16BIT | GU_TRANSFORM_3D |
+	                           ( bTextureOnly ? 0 : GU_COLOR_8888 ) |
 	                           ( bHasTextureCoordinates ? GU_TEXTURE_32BITF : 0 );
 	sceGumDrawArray(
 	    GU_TRIANGLES,
@@ -572,6 +577,8 @@ void TRenderInterface_PSP::DrawModelGeometry( const TModel_PSP& a_rModel, const 
 	sceGuDisable( GU_DEPTH_TEST );
 	sceGuDisable( GU_CULL_FACE );
 	TRenderResetAlphaMode_PSP();
+	if ( bTextureOnly && a_uiColour != 0xffffffff )
+		sceGuAmbientColor( 0xffffffff );
 	if ( a_rMaterial.bTextureEnabled )
 		sceGuDisable( GU_TEXTURE_2D );
 }
@@ -751,7 +758,7 @@ void TRenderInterface_PSP::DrawTextureSprite( const T2Texture& a_rTexture, TFLOA
 		TRENDERTEXTUREADDRESS_PSP_CLAMP
 	);
 
-	auto* pVertices = static_cast<TRenderTextureVertex_PSP*>( sceGuGetMemory( 2 * sizeof( TRenderTextureVertex_PSP ) ) );
+	auto* pVertices = static_cast<TModelTextureOnlyVertex_PSP*>( sceGuGetMemory( 2 * sizeof( TModelTextureOnlyVertex_PSP ) ) );
 	pVertices[ 0 ]  = { 0.0f, 0.0f, a_fX, a_fY, 0.0f };
 	pVertices[ 1 ]  = { TFLOAT( a_rTexture.GetWidth() ), TFLOAT( a_rTexture.GetHeight() ), a_fX + a_fWidth, a_fY + a_fHeight, 0.0f };
 

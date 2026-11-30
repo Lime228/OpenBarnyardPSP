@@ -8,6 +8,8 @@
 #include <Platform/PSP/TTextureFactory_PSP.h>
 #include <Toshi/TStringManager.h>
 
+#include <algorithm>
+
 TOSHI_NAMESPACE_USING
 
 static constexpr TCHAR s_szTreeRoot_PSP[] = "local:Data/Terrain/EnvMain/Trees";
@@ -75,6 +77,15 @@ TBOOL ATreeManager_PSP::Load()
 			return TFALSE;
 		}
 		m_uiMeshCount++;
+		const TUINT32 uiFormat = m_aModels[ i ].GetFormat();
+		const TBOOL bTextureOnly = uiFormat == TMODELFORMAT_PSP_TEXTURE_XYZ;
+		if ( i == 0 )
+			m_bCanFade = bTextureOnly;
+		if ( ( !bTextureOnly && uiFormat != TMODELFORMAT_PSP_TEXTURE_COLOUR_XYZ ) || bTextureOnly != m_bCanFade )
+		{
+			Unload();
+			return TFALSE;
+		}
 	}
 	return TTRUE;
 }
@@ -125,26 +136,64 @@ TBOOL ATreeManager_PSP::LoadRow( const TCHAR* a_szRow )
 void ATreeManager_PSP::Unload()
 {
 	m_uiInstanceCount = 0;
+	m_bCanFade = TFALSE;
 	while ( m_uiMeshCount != 0 )
 		m_aModels[ --m_uiMeshCount ].Unload();
 	while ( m_uiTextureCount != 0 )
 		m_aTextures[ --m_uiTextureCount ].Unload();
 }
 
-TUINT ATreeManager_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera,
-                               TUINT& a_rDraws ) const
+TUINT ATreeManager_PSP::RenderInstance( TRenderInterface_PSP& a_rRenderer, const Instance& a_rTree,
+                                       TUINT a_uiLOD, TUINT8 a_uiOpacity ) const
 {
-	a_rDraws = 0;
-	if ( m_uiInstanceCount == 0 )
-		return 0;
-
-	static constexpr TUINT s_uiRenderLimit = 240;
-	static constexpr TFLOAT s_fTreeRangeSq = 110.0f * 110.0f;
-	static constexpr TFLOAT s_fHighLODRangeSq = 30.0f * 30.0f;
 	static const TMatrix44 s_OriginalTreeWorld = {
 		1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f,
 		0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f,
 	};
+	TMatrix44 oLocator, oWorld;
+	oLocator.SetFromQuaternion( TQuaternion( a_rTree.aRotation[ 0 ], a_rTree.aRotation[ 1 ], a_rTree.aRotation[ 2 ], a_rTree.aRotation[ 3 ] ) );
+	oLocator.SetTranslation( TVector4( a_rTree.aPosition[ 0 ], a_rTree.aPosition[ 1 ], a_rTree.aPosition[ 2 ], 1.0f ) );
+	oWorld.Multiply( s_OriginalTreeWorld, oLocator );
+	oWorld.Scale( a_rTree.fScale );
+
+	const Family& rFamily = m_aFamilies[ a_rTree.uiFamily ];
+	TUINT uiDraws = 0;
+	for ( TUINT mesh = rFamily.uiFirstMesh; mesh < rFamily.uiFirstMesh + rFamily.uiMeshCount; mesh++ )
+	{
+		const Material& rMaterial = m_aMaterials[ mesh ];
+		if ( ( rMaterial.uiLODMask & a_uiLOD ) == 0 )
+			continue;
+		const TRenderMaterial_PSP oMaterial = {
+			TTRUE, TRENDERTEXTUREFUNCTION_PSP_MODULATE, TRENDERCULLMODE_PSP_NONE, TRENDERALPHAMODE_PSP_MASK,
+			TRenderTextureAddress_PSP( rMaterial.uiAddressU ), TRenderTextureAddress_PSP( rMaterial.uiAddressV ),
+		};
+		a_rRenderer.DrawWorldModel( m_aModels[ mesh ], oWorld, oMaterial, &m_aTextures[ rMaterial.uiTexture ], a_uiOpacity );
+		uiDraws++;
+	}
+	return uiDraws;
+}
+
+TUINT ATreeManager_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRenderCamera_PSP& a_rCamera,
+                               TUINT& a_rDraws, TUINT& a_rFadedTrees ) const
+{
+	a_rDraws = a_rFadedTrees = 0;
+	if ( m_uiInstanceCount == 0 )
+		return 0;
+
+	static constexpr TUINT s_uiRenderLimit = 240;
+	static constexpr TFLOAT s_fTreeRange = 110.0f;
+	static constexpr TFLOAT s_fFadeStart = 98.0f;
+	static constexpr TFLOAT s_fTreeRangeSq = s_fTreeRange * s_fTreeRange;
+	static constexpr TFLOAT s_fHighLODRangeSq = 30.0f * 30.0f;
+	struct FadedTree
+	{
+		TUINT16 uiIndex;
+		TUINT8 uiLOD;
+		TUINT8 uiOpacity;
+		TFLOAT fDepth;
+	};
+	FadedTree aFadedTrees[ s_uiRenderLimit ];
+
 	const TVector3 vForward( a_rCamera.aDirection[ 0 ], a_rCamera.aDirection[ 1 ], a_rCamera.aDirection[ 2 ] );
 	const TVector3 vUp( a_rCamera.aUp[ 0 ], a_rCamera.aUp[ 1 ], a_rCamera.aUp[ 2 ] );
 	TVector3 vRight;
@@ -173,25 +222,29 @@ TUINT ATreeManager_PSP::Render( TRenderInterface_PSP& a_rRenderer, const TRender
 		     TMath::Abs( TVector3::DotProduct( vUp, vOffset ) ) > fDepth * fSlopeY + fRadius * fPlaneY )
 			continue;
 
-		TMatrix44 oLocator, oWorld;
-		oLocator.SetFromQuaternion( TQuaternion( rTree.aRotation[ 0 ], rTree.aRotation[ 1 ], rTree.aRotation[ 2 ], rTree.aRotation[ 3 ] ) );
-		oLocator.SetTranslation( TVector4( rTree.aPosition[ 0 ], rTree.aPosition[ 1 ], rTree.aPosition[ 2 ], 1.0f ) );
-		oWorld.Multiply( s_OriginalTreeWorld, oLocator );
-		oWorld.Scale( rTree.fScale );
-		const TUINT uiLOD = fDistanceSq < s_fHighLODRangeSq ? 1 : 2;
-		for ( TUINT mesh = rFamily.uiFirstMesh; mesh < rFamily.uiFirstMesh + rFamily.uiMeshCount; mesh++ )
+		const TUINT8 uiLOD = fDistanceSq < s_fHighLODRangeSq ? 1 : 2;
+		const TFLOAT fLocatorDepth = fDepth - vForward.y * rFamily.fGroundOffset;
+		if ( m_bCanFade && fLocatorDepth > s_fFadeStart )
 		{
-			const Material& rMaterial = m_aMaterials[ mesh ];
-			if ( ( rMaterial.uiLODMask & uiLOD ) == 0 )
+			if ( fLocatorDepth >= s_fTreeRange )
 				continue;
-			const TRenderMaterial_PSP oMaterial = {
-				TTRUE, TRENDERTEXTUREFUNCTION_PSP_MODULATE, TRENDERCULLMODE_PSP_NONE, TRENDERALPHAMODE_PSP_MASK,
-				TRenderTextureAddress_PSP( rMaterial.uiAddressU ), TRenderTextureAddress_PSP( rMaterial.uiAddressV ),
-			};
-			a_rRenderer.DrawWorldModel( m_aModels[ mesh ], oWorld, oMaterial, &m_aTextures[ rMaterial.uiTexture ] );
-			a_rDraws++;
+			const TFLOAT fOpacity = ( s_fTreeRange - fLocatorDepth ) / ( s_fTreeRange - s_fFadeStart );
+			const TUINT8 uiOpacity = TUINT8( fOpacity * 255.0f );
+			if ( uiOpacity == 0 )
+				continue;
+			aFadedTrees[ a_rFadedTrees++ ] = { TUINT16( i ), uiLOD, uiOpacity, fLocatorDepth };
 		}
+		else
+			a_rDraws += RenderInstance( a_rRenderer, rTree, uiLOD, 0xff );
 		uiTrees++;
+	}
+	// Blend distant foliage over the completed opaque world from back to front.
+	std::sort( aFadedTrees, aFadedTrees + a_rFadedTrees,
+	           []( const FadedTree& a, const FadedTree& b ) { return a.fDepth > b.fDepth; } );
+	for ( TUINT i = 0; i < a_rFadedTrees; i++ )
+	{
+		const FadedTree& rTree = aFadedTrees[ i ];
+		a_rDraws += RenderInstance( a_rRenderer, m_aInstances[ rTree.uiIndex ], rTree.uiLOD, rTree.uiOpacity );
 	}
 	return uiTrees;
 }

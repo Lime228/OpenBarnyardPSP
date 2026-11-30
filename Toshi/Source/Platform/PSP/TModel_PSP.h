@@ -9,6 +9,7 @@ enum TModelFormat_PSP : TUINT32
 	TMODELFORMAT_PSP_COLOUR_XYZ         = 0,
 	TMODELFORMAT_PSP_TEXTURE_COLOUR_XYZ = 1,
 	TMODELFORMAT_PSP_SKIN_TEXTURE_COLOUR_XYZ = 2,
+	TMODELFORMAT_PSP_TEXTURE_XYZ = 3,
 };
 
 struct TModelDataHeader_PSP
@@ -41,6 +42,15 @@ struct TModelTextureVertex_PSP
 	TFLOAT  fX;
 	TFLOAT  fY;
 	TFLOAT  fZ;
+};
+
+struct TModelTextureOnlyVertex_PSP
+{
+	TFLOAT fU;
+	TFLOAT fV;
+	TFLOAT fX;
+	TFLOAT fY;
+	TFLOAT fZ;
 };
 
 struct TModelNormalTextureVertex_PSP
@@ -76,6 +86,7 @@ struct TModelBounds_PSP
 static_assert( sizeof( TModelDataHeader_PSP ) == 24, "Unexpected PSP model header layout" );
 static_assert( sizeof( TModelVertex_PSP ) == 16, "Unexpected PSP model vertex layout" );
 static_assert( sizeof( TModelTextureVertex_PSP ) == 24, "Unexpected PSP textured model vertex layout" );
+static_assert( sizeof( TModelTextureOnlyVertex_PSP ) == 20, "Unexpected PSP texture-only model vertex layout" );
 static_assert( sizeof( TModelNormalTextureVertex_PSP ) == 36, "Unexpected PSP textured normal vertex layout" );
 static_assert( sizeof( TModelSkinTextureVertex_PSP ) == 32, "Unexpected PSP skinned model vertex layout" );
 

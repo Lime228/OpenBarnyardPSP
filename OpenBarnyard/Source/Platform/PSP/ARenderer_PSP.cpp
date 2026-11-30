@@ -831,6 +831,7 @@ void AUnloadSimWorld_PSP()
 	s_SimTrees_PSP.Unload();
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	rReport.uiSimTreesResident = rReport.uiSimTreesDrawn = rReport.uiSimTreeDraws = 0;
+	rReport.uiSimTreeFades = rReport.uiSimTreeFadesPeak = 0;
 }
 
 void ARenderSimWorld_PSP( const TRenderCamera_PSP& a_rCamera, TFLOAT a_fDeltaTime )
@@ -840,7 +841,8 @@ void ARenderSimWorld_PSP( const TRenderCamera_PSP& a_rCamera, TFLOAT a_fDeltaTim
 	rReport.bSimFogActive = s_SSeqSkyDome_PSP.BeginFog( s_RenderInterface_PSP );
 	rReport.uiSimTerrainDraws = s_SSeqTerrain_PSP.Render( s_RenderInterface_PSP, a_rCamera );
 	rReport.uiSimTreesResident = s_SimTrees_PSP.GetResidentCount();
-	rReport.uiSimTreesDrawn = s_SimTrees_PSP.Render( s_RenderInterface_PSP, a_rCamera, rReport.uiSimTreeDraws );
+	rReport.uiSimTreesDrawn = s_SimTrees_PSP.Render( s_RenderInterface_PSP, a_rCamera, rReport.uiSimTreeDraws, rReport.uiSimTreeFades );
+	rReport.uiSimTreeFadesPeak = TMath::Max( rReport.uiSimTreeFadesPeak, rReport.uiSimTreeFades );
 }
 
 void ARenderer::RenderGUI()

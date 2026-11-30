@@ -9,7 +9,7 @@ public:
 	TBOOL LoadRow( const TCHAR* a_szRow );
 	void Unload();
 	TUINT Render( Toshi::TRenderInterface_PSP& a_rRenderer, const Toshi::TRenderCamera_PSP& a_rCamera,
-	              TUINT& a_rDraws ) const;
+	              TUINT& a_rDraws, TUINT& a_rFadedTrees ) const;
 	TUINT GetResidentCount() const { return m_uiInstanceCount; }
 	const TCHAR* GetFailedPath() const { return m_szPath; }
 
@@ -41,6 +41,9 @@ private:
 		TUINT32 uiFamily;
 	};
 
+	TUINT RenderInstance( Toshi::TRenderInterface_PSP& a_rRenderer, const Instance& a_rTree,
+	                      TUINT a_uiLOD, TUINT8 a_uiOpacity ) const;
+
 	Toshi::TModel_PSP m_aModels[ MAX_MESHES ];
 	Toshi::T2Texture m_aTextures[ MAX_TEXTURES ];
 	Family m_aFamilies[ NUM_FAMILIES ];
@@ -49,5 +52,6 @@ private:
 	TUINT m_uiMeshCount = 0;
 	TUINT m_uiTextureCount = 0;
 	TUINT m_uiInstanceCount = 0;
+	TBOOL m_bCanFade = TFALSE;
 	TCHAR m_szPath[ 80 ] = {};
 };
