@@ -6,6 +6,7 @@ import math
 import os
 import pathlib
 import tempfile
+from typing import NamedTuple
 
 from convert_camera import quaternion_matrix, read_vector, transform_basis
 from convert_frontend_terrain_pack import (
@@ -14,7 +15,7 @@ from convert_frontend_terrain_pack import (
     write_model,
 )
 from convert_mesh import MAX_ELEMENT_COUNT
-from convert_terrain_dump import MAX_TERRAIN_VERTEX_COUNT, vector
+from convert_terrain_dump import MAX_TERRAIN_VERTEX_COUNT, pack_colour, vector
 from convert_tmd_dump import triangulate_strip
 
 
@@ -24,7 +25,27 @@ def validate_prefix(value: str) -> str:
     return value
 
 
-def load_source_meshes(document: object) -> list[dict[str, object]]:
+class InstanceLighting(NamedTuple):
+    direction: list[float]
+    ambient: list[float]
+    diffuse: list[float]
+
+
+def load_instance_lighting(profile: pathlib.Path) -> InstanceLighting:
+    sky = json.loads(profile.read_text(encoding="utf-8"))
+    if sky.get("time_fx") != "dawn":
+        raise ValueError("expected the original EnvMain dawn lighting profile")
+    lighting = sky["character_lighting"]
+    direction = vector(lighting["direction"], 3, "world light direction")
+    ambient = vector(lighting["ambient"], 3, "instance ambient colour")
+    diffuse = vector(lighting["diffuse"], 3, "instance diffuse colour")
+    if not 0.99 <= math.hypot(*direction) <= 1.01 or not all(0.0 <= channel <= 1.0 for channel in ambient + diffuse):
+        raise ValueError("invalid original EnvMain instance light")
+    # Scene drawing rotates the authored instance geometry +90 degrees about X.
+    return InstanceLighting([direction[0], direction[2], -direction[1]], ambient, diffuse)
+
+
+def load_source_meshes(document: object, *, include_normals: bool = False) -> list[dict[str, object]]:
     if not isinstance(document, dict) or document.get("version") != 1:
         raise ValueError("unsupported TMD model dump contract version")
     lods = document.get("lods")
@@ -55,6 +76,7 @@ def load_source_meshes(document: object) -> list[dict[str, object]]:
             if not 3 <= len(source_vertices) <= MAX_TERRAIN_VERTEX_COUNT:
                 raise ValueError(f"TMD model mesh {mesh_index} submesh {submesh_index} has an invalid vertex count")
             vertices = []
+            normals = []
             for vertex_index, vertex in enumerate(source_vertices):
                 if not isinstance(vertex, dict):
                     raise ValueError(f"TMD model mesh {mesh_index} vertex {vertex_index} must be an object")
@@ -69,8 +91,10 @@ def load_source_meshes(document: object) -> list[dict[str, object]]:
                         0xFFFFFFFF,
                     )
                 )
+                if include_normals:
+                    normals.append(vector(vertex.get("normal"), 3, f"TMD model mesh {mesh_index} vertex {vertex_index} normal"))
             indices = triangulate_strip(submesh.get("triangle_strip"), len(vertices))
-            parsed_submeshes.append({"vertices": vertices, "indices": indices})
+            parsed_submeshes.append({"vertices": vertices, "indices": indices, "normals": normals})
         parsed_meshes.append(
             {
                 "source_index": mesh_index,
@@ -89,12 +113,25 @@ def transform_position(matrix: list[list[float]], scale: float, position: list[f
     return transformed[:3]
 
 
+def shade_instance_vertices(normals: list[list[float]], local_direction: list[float], lighting: InstanceLighting) -> list[int]:
+    dx, dy, dz = local_direction
+    ambient = lighting.ambient
+    ranges = [bright - shadow for bright, shadow in zip(lighting.diffuse, ambient, strict=True)]
+    colours = []
+    for x, y, z in normals:
+        weight = min(1.0, max(0.0, x * dx + y * dy + z * dz))
+        colours.append(pack_colour([ambient[channel] + weight * ranges[channel] for channel in range(3)]))
+    return colours
+
+
 def convert(
     inventory_path: pathlib.Path,
     model_dump_path: pathlib.Path,
     destination: pathlib.Path,
     model_name: str,
     prefix: str,
+    *,
+    lighting: InstanceLighting | None = None,
 ) -> dict[str, object]:
     prefix = validate_prefix(prefix)
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
@@ -120,7 +157,7 @@ def convert(
     if len(model_indices) != 1 or len(model_paths) != 1:
         raise ValueError("selected frontend instances disagree on model identity")
 
-    source_meshes = load_source_meshes(json.loads(model_dump_path.read_text(encoding="utf-8")))
+    source_meshes = load_source_meshes(json.loads(model_dump_path.read_text(encoding="utf-8")), include_normals=lighting is not None)
     groups: list[dict[str, object]] = []
     groups_by_binding: dict[tuple[str, str], list[dict[str, object]]] = {}
     textures = []
@@ -139,6 +176,10 @@ def convert(
             raise ValueError(f"frontend instance {instance_index} requires a positive finite scale")
         scale = float(scale_value)
         matrix = quaternion_matrix(rotation, position)
+        if lighting is not None:
+            # Project the light through the locator rotation once, leaving the normal in model space.
+            dx, dy, dz = lighting.direction
+            local_direction = [x * dx + y * dy + z * dz for x, y, z, _ in matrix[:3]]
 
         for source_mesh in source_meshes:
             texture_key = str(source_mesh["texture"]).casefold()
@@ -157,12 +198,13 @@ def convert(
             candidates = groups_by_binding.setdefault(binding, [])
             for submesh in source_mesh["submeshes"]:
                 transformed_vertices = []
-                for uv, source_position, colour in submesh["vertices"]:
+                colours = shade_instance_vertices(submesh["normals"], local_direction, lighting) if lighting is not None else None
+                for index, (uv, source_position, colour) in enumerate(submesh["vertices"]):
                     transformed_position = transform_position(matrix, scale, source_position)
                     for axis in range(3):
                         bounds_min[axis] = min(bounds_min[axis], transformed_position[axis])
                         bounds_max[axis] = max(bounds_max[axis], transformed_position[axis])
-                    transformed_vertices.append((uv, transformed_position, colour))
+                    transformed_vertices.append((uv, transformed_position, colours[index] if colours is not None else colour))
 
                 group = candidates[-1] if candidates else None
                 if group is None or (

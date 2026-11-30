@@ -11,6 +11,7 @@ from pathlib import Path
 
 from convert_dds import convert as convert_texture
 from convert_frontend_instance_pack import convert as convert_instance
+from convert_frontend_instance_pack import load_instance_lighting
 from convert_retail_sequence_models import texture_key
 from finalize_frontend_terrain_pack import finalize
 from inventory_retail_models import run_export, run_tmdl
@@ -29,9 +30,11 @@ class InstanceSources:
         sky = workspace / "Sky"
         try:
             self.world_lighting = load_world_lighting(sky / "sky.json")
+            self.instance_lighting = load_instance_lighting(sky / "sky.json")
         except (FileNotFoundError, KeyError):
             package_sky(tool, install, sky, phase=0)
             self.world_lighting = load_world_lighting(sky / "sky.json")
+            self.instance_lighting = load_instance_lighting(sky / "sky.json")
         self.properties = self.cache / "material-properties.json"
         material_source = retail_file(install, "Data/MiscTextures/MaterialProperties.trb")
         run_export(tool, "-psp-material-properties", material_source, self.properties)
@@ -86,10 +89,11 @@ def package(workspace: Path, sources: InstanceSources, row: str) -> dict:
 
     original_packs = len(terrain["packs"])
     total_instances = 0
+    lit_vertices = 0
     for name, source in sorted(models.items()):
         output = intermediate / name
         prefix = f"envmain_instances_{name.casefold()}"
-        manifest = convert_instance(inventory, sources.model_dump(source), output, name, prefix)
+        manifest = convert_instance(inventory, sources.model_dump(source), output, name, prefix, lighting=sources.instance_lighting)
         modes = []
         for texture in manifest["textures"]:
             source_texture, alpha = sources.texture(texture["source_texture"])
@@ -101,6 +105,7 @@ def package(workspace: Path, sources: InstanceSources, row: str) -> dict:
         terrain["packs"].append({"source": source, "section": row, "lod": "instance", "glow": False,
                                  "manifest": filename.relative_to(workspace).as_posix()})
         total_instances += manifest["source_instances"]
+        lit_vertices += sum(mesh["vertices"] for mesh in manifest["models"])
 
     if total_instances != instances["resident_instance_count"]:
         raise ValueError("converted instance count differs from the original visible locators")
@@ -112,6 +117,7 @@ def package(workspace: Path, sources: InstanceSources, row: str) -> dict:
     report["instance_count"] = total_instances
     report["instance_model_count"] = len(models)
     report["instance_draw_groups"] = sum(entry["meshes"] for entry in report["packs"][original_packs:])
+    report["instance_lit_vertices"] = lit_vertices
     (destination / "terrain.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 
@@ -120,7 +126,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tmdl", required=True, type=Path)
     parser.add_argument("--max-width", type=int, default=64)
-    parser.add_argument("--visibility-row", action="append")
+    rows = parser.add_mutually_exclusive_group()
+    rows.add_argument("--visibility-row", action="append")
+    rows.add_argument("--all-visibility-rows", action="store_true")
     parser.add_argument("install", type=Path)
     parser.add_argument("workspace", type=Path)
     args = parser.parse_args()
@@ -129,10 +137,16 @@ def main() -> None:
         (tool.parent / "Logs").mkdir(exist_ok=True)
         workspace = args.workspace.resolve(strict=True)
         sources = InstanceSources(tool, args.install.resolve(strict=True), workspace, args.max_width)
+        requested = args.visibility_row or ["Barn"]
+        if args.all_visibility_rows:
+            vis = json.loads((workspace / "envmain.vis.json").read_text(encoding="utf-8"))
+            requested = [section["name"] for section in vis["sections"] if section["collision"]]
+            if not requested:
+                raise ValueError("the EnvMain VIS catalog has no gameplay rows")
     except (KeyError, OSError, ValueError, struct.error, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"EnvMain instance packaging failed: {error}\n")
     failed = False
-    for row in args.visibility_row or ["Barn"]:
+    for row in requested:
         try:
             report = package(workspace, sources, row)
         except (KeyError, OSError, ValueError, struct.error, subprocess.TimeoutExpired) as error:
