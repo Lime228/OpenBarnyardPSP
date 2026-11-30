@@ -83,6 +83,7 @@ def package(tool: Path, install: Path, workspace: Path, source: Path) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="tree-pack-", dir=output) as directory:
         scratch = Path(directory)
+        startup = retail_file(install, "Data/Assets/lib_startup.trb")
         library_textures = {}
         for path, options in (("Data/Assets/lib_startup.trb", ("-texture-symbol", "instances_TTL")),
                               ("Data/Terrain/EnvMain/envmain_Common.ttl", ()), ("Data/Matlibs/trees.ttl", ())):
@@ -118,19 +119,19 @@ def package(tool: Path, install: Path, workspace: Path, source: Path) -> dict:
             attachments = [IDENTITY]
             ground, radius = 0.0, 1.6 if family == 1 else 4.4
             if trunk:
-                model = retail_file(install, trunk)
-                near = run_export(tool, "-psp-dump", model, scratch / "near.json")
+                name = Path(trunk).stem.casefold()
+                near = run_export(tool, "-psp-dump", startup, scratch / "near.json", "-model-name", name)
                 had_low = near["lod_count"] > 1
                 add_meshes(near, [IDENTITY], 1 if had_low else 3)
                 if had_low:
-                    add_meshes(run_export(tool, "-psp-dump", model, scratch / "far.json", "-psp-low-lod"),
+                    add_meshes(run_export(tool, "-psp-dump", startup, scratch / "far.json", "-model-name", name, "-psp-low-lod"),
                                [IDENTITY], 2)
                 attachments = [bone["bind_matrix"] for bone in near["skeleton"] if bone["name"].casefold().startswith("fob")]
                 _, _, height, reach = near["render_sphere"]
                 ground, radius = -height, reach * 1.5
                 if not attachments or not math.isfinite(ground) or not 0.0 < radius <= 100.0:
                     raise ValueError(f"invalid original ATreeManager trunk {trunk}")
-            add_meshes(run_export(tool, "-psp-dump", retail_file(install, canopy), scratch / "canopy.json"),
+            add_meshes(run_export(tool, "-psp-dump", startup, scratch / "canopy.json", "-model-name", Path(canopy).stem.casefold()),
                        attachments, 3)
             family_entries.append((first, len(meshes) - first, ground, radius))
 
