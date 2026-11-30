@@ -423,6 +423,11 @@ function Test-MainGameCrossroads([hashtable] $Scene) {
     # Approach the original road entrance from the southern side of the yard.
     $south = Move-SimTowards $Scene 19.25 -36.75
     $east = Move-SimTowards $south 34.5 -37.0
+    # Cross the flatter strip before turning along the track's original bank.
+    $east = Move-SimTowards $east 37.8 -36.9
+    $east = Move-SimTowards $east 40.5 -38.8
+    $east = Move-SimTowards $east 44.0 -41.5
+    $east = Move-SimTowards $east 49.0 -43.5
     $road = Move-SimTowards $east 56.0 -48.5 xroad
     $roadMeshes = if ($CheckMainGameInstances) { 387 } else { 335 }
     if ($road.sim_terrain_collision_mask -ne '3d' -or [int]$road.sim_terrain_meshes -ne $roadMeshes -or
