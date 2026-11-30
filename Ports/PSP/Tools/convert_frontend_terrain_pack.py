@@ -11,7 +11,9 @@ import tempfile
 from convert_mesh import (
     MAX_ELEMENT_COUNT,
     PMES_FORMAT_TEXTURE_COLOUR_XYZ,
+    PMES_FORMAT_TEXTURE_XYZ,
     PMES_MAGIC,
+    PMES_TEXTURE_ONLY_VERTEX_SIZE,
     PMES_TEXTURE_VERTEX_SIZE,
     PMES_VERSION,
 )
@@ -52,7 +54,7 @@ def parse_mesh(mesh: object, source_index: int) -> dict[str, object]:
     return {"material": material, "texture": texture, "vertices": vertices, "indices": indices, "source_index": source_index}
 
 
-def write_model(model: dict[str, object], destination: pathlib.Path) -> dict[str, int]:
+def write_model(model: dict[str, object], destination: pathlib.Path, *, with_vertex_colour: bool = True) -> dict[str, int]:
     vertices = model["vertices"]
     indices = model["indices"]
     payload = bytearray(
@@ -62,12 +64,15 @@ def write_model(model: dict[str, object], destination: pathlib.Path) -> dict[str
             PMES_VERSION,
             len(vertices),
             len(indices),
-            PMES_TEXTURE_VERTEX_SIZE,
-            PMES_FORMAT_TEXTURE_COLOUR_XYZ,
+            PMES_TEXTURE_VERTEX_SIZE if with_vertex_colour else PMES_TEXTURE_ONLY_VERTEX_SIZE,
+            PMES_FORMAT_TEXTURE_COLOUR_XYZ if with_vertex_colour else PMES_FORMAT_TEXTURE_XYZ,
         )
     )
     for uv, position, colour in vertices:
-        payload.extend(struct.pack("<ffIfff", uv[0], uv[1], colour, *position))
+        if with_vertex_colour:
+            payload.extend(struct.pack("<ffIfff", uv[0], uv[1], colour, *position))
+        else:
+            payload.extend(struct.pack("<5f", uv[0], uv[1], *position))
     payload.extend(struct.pack(f"<{len(indices)}H", *indices))
     destination.write_bytes(payload)
     return {"vertices": len(vertices), "indices": len(indices), "bytes": len(payload)}

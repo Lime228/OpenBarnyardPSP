@@ -111,7 +111,8 @@ def package(tool: Path, install: Path, workspace: Path, source: Path) -> dict:
                                                           resample_to_power_of_two=True)["bytes"]
                     textures[name] = texture_index
                 filename = f"mesh_{len(meshes)}.pmes"
-                files[filename] = write_model(merge_mesh(mesh, attachments), scratch / filename)["bytes"]
+                files[filename] = write_model(merge_mesh(mesh, attachments), scratch / filename,
+                                              with_vertex_colour=False)["bytes"]
                 meshes.append((textures[name], lods, *clamp.get(mesh["material"].casefold(), (0, 0))))
 
         for family, (trunk, canopy) in enumerate(families):
