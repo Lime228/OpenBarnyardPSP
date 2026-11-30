@@ -20,6 +20,7 @@ param(
     [switch] $CheckMainGameLighting,
     [switch] $CheckMainGameSkinMaps,
     [switch] $CheckMainGameTrees,
+    [switch] $CheckMainGameTreeFade,
     [switch] $CheckMainGameCollision,
     [switch] $CheckMainGameCamera,
     [switch] $CheckMainGameRegions,
@@ -93,6 +94,9 @@ if ($CheckMainGameSkinMaps -and (-not $CheckMainGameLighting -or
 if ($CheckMainGameTrees -and (-not $CheckMainGameScene -or
     -not (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Terrain\EnvMain\Trees\trees.pstm') -PathType Leaf))) {
     throw 'Use -CheckMainGameTrees with -CheckMainGameScene and the staged tree catalog.'
+}
+if ($CheckMainGameTreeFade -and -not $CheckMainGameTrees) {
+    throw 'Use -CheckMainGameTreeFade with -CheckMainGameTrees.'
 }
 if ($CheckMainGameCollision -and -not $CheckMainGameScene) {
     throw 'Use -CheckMainGameCollision with -CheckMainGameScene.'
@@ -806,6 +810,13 @@ try {
                     if ($CheckMainGameRegions) { Test-MainGameRegions (Read-GameLog) }
                     if ($CheckMainGameCrossroads) { Test-MainGameCrossroads (Read-GameLog) }
                     if ($CheckMainGameMiles) { Test-MainGameMiles (Read-GameLog) }
+                    if ($CheckMainGameTreeFade) {
+                        $treeStats = Read-GameLog
+                        if ([int]$treeStats.sim_tree_fades_peak -le 0) {
+                            throw "The route did not draw any trees in the original distance-fade band. See $gameLog"
+                        }
+                        "Drew up to $($treeStats.sim_tree_fades_peak) fading trees in one frame."
+                    }
                 }
             }
         }
