@@ -15,6 +15,7 @@ from convert_retail_sequence_models import texture_key
 from finalize_frontend_terrain_pack import finalize
 from inventory_retail_models import run_export, run_tmdl
 from inventory_retail_sequence import retail_file
+from package_retail_opening_sky import package as package_sky
 from package_sequence_terrain import load_world_lighting, package as package_terrain
 
 
@@ -25,6 +26,12 @@ class InstanceSources:
         self.max_width = max_width
         self.cache = workspace / "InstanceSources"
         self.cache.mkdir(parents=True, exist_ok=True)
+        sky = workspace / "Sky"
+        try:
+            self.world_lighting = load_world_lighting(sky / "sky.json")
+        except (FileNotFoundError, KeyError):
+            package_sky(tool, install, sky, phase=0)
+            self.world_lighting = load_world_lighting(sky / "sky.json")
         self.properties = self.cache / "material-properties.json"
         material_source = retail_file(install, "Data/MiscTextures/MaterialProperties.trb")
         run_export(tool, "-psp-material-properties", material_source, self.properties)
@@ -101,8 +108,7 @@ def package(workspace: Path, sources: InstanceSources, row: str) -> dict:
     combined = workspace / f"envmain-{row.casefold()}-with-instances.json"
     combined.write_text(json.dumps(terrain, indent=2) + "\n", encoding="utf-8")
     destination = workspace / f"TerrainPack_{row}WithInstances"
-    lighting = load_world_lighting(workspace / "Sky" / "sky.json")
-    report = package_terrain(combined, destination, envmain_dawn=True, world_lighting=lighting)
+    report = package_terrain(combined, destination, envmain_dawn=True, world_lighting=sources.world_lighting)
     report["instance_count"] = total_instances
     report["instance_model_count"] = len(models)
     report["instance_draw_groups"] = sum(entry["meshes"] for entry in report["packs"][original_packs:])
