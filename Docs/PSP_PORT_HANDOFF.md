@@ -996,6 +996,44 @@ build exactly. Peak render memory was 14,154,200 of 16,777,216 bytes,
 an increase of 135,656 bytes for the actor textures and skinned normals.
 The EBOOT, captures and log are in `Runtime/OriginalSkinMapValidation`.
 
+### EnvMain trees and terrain shadows
+
+`ConvertRetailMainGameTerrain.ps1 -AllVisibilityRows` reads the original
+`ATreeManager` mappings, trunk LODs, FOB attachment matrices and
+`envmain_skel.trb` locators. It reads the same `lib_startup.trb` model
+symbols as the retail manager. It emits one shared model and texture set and
+one placement list for each terrain VIS row. The catalog covers all 986
+tree and bush locators from eight families. Its 28 meshes and 11 textures
+occupy 1,126,878 bytes on disk, plus the row lists.
+
+The PSP loads the shared set once and replaces the active list along with
+the terrain row. It uses the original 30 m trunk LOD switch, 110 m range
+and 240-instance draw cap. The renderer sets the camera once for the tree
+batch. Foliage uses alpha cutouts. Tree collision and the original
+98–110 m fade remain open.
+
+The same batch applies the dawn shadow and ambient colours from
+`GameTimeFXSettings.trb` to the original RGB weights in terrain vertices.
+This reproduces the colour mix in `AWorldShader` during conversion.
+Positions, indices, textures and terrain memory sizes are preserved.
+The `world_lit_meshes` count is recorded for each of the 31 rows. The
+actor shadows continue to use their original projected sprites.
+
+The stage script copies the tree catalog when present. Add
+`-CheckMainGameTrees` to the gameplay smoke test. It checks Barn and, with
+`-CheckMainGameForest`, verifies the tree list after the Forest row swap.
+In PPSSPP, build `758eb14d` from
+[PSP run 46318305448](https://github.com/Lime228/OpenBarnyardPSP/actions/runs/46318305448)
+draws 42 of the 413 resident Barn trees in the initial camera. Peak render
+use is 15,280,142 out of 16,777,216 bytes. The walkthrough crosses
+`xroad` and `xroadeast` with zero row-load failures. At the Forest entrance
+it draws 51 of 341 resident trees and bushes. It returns to the original
+main menu and releases the tree and animation data. The EBOOT, captures
+and transcript are in `Runtime/OriginalWorldRenderValidation`. A host
+comparison of the Barn and Forest packs changed the RGB data of 388 and
+249 meshes respectively. Their texture and terrain index files matched
+the previous build exactly.
+
 ## Known limitations
 
 - The complete initial terrain VIS row is loaded at its original LODs, together
@@ -1030,6 +1068,11 @@ The EBOOT, captures and log are in `Runtime/OriginalSkinMapValidation`.
 - EnvMain player and Miles use the original daylight light maps at dawn.
   Night maps, lighting in scripted sequences, dynamic weather, scenery and
   general particles still need runtime integration.
+- The original regrowth manager owns interactive flowers, props and tree
+  fruit. The static instance export leaves its locators available for that
+  manager. Its runtime objects and their state are pending.
+- EnvMain terrain lighting and fog use the dawn profile. The original
+  per-material lighting of separate static props still needs integration.
 - The offline model animation batch resolves the retail model-to-library
   relation and has emitted 3,511 bounded PANM clips. Runtime state-to-clip
   mapping, overlay blending and particle animation still need to be integrated.
