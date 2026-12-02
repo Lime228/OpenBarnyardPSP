@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameInterface/AGameState.h"
+#include "AMilesWelcome_PSP.h"
 #include "AShadowManager_PSP.h"
 #include "ASimAnimal_PSP.h"
 #include "ASimPlayer_PSP.h"
@@ -37,6 +38,7 @@ private:
 	Toshi::TSkinLighting_PSP m_Lighting;
 	ASimPlayer_PSP m_Player;
 	ASimAnimal_PSP m_Miles;
+	AMilesWelcome_PSP m_MilesWelcome;
 	AShadowManager_PSP m_Shadows;
 	AWindmillHelper_PSP m_WindmillHelper;
 	AShadowManager_PSP::Shadow m_PlayerShadow;

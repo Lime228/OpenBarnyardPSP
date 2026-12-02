@@ -68,4 +68,4 @@ private:
 	Toshi::T2GUIRectangle m_aArrows[ 2 ];    // 0x680, up and down
 };
 
-TSTATICASSERT( sizeof( ASpeechDialog ) == 0x770 );
+TSTATICASSERT_SIZE( sizeof( ASpeechDialog ) == 0x770 );

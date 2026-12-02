@@ -66,12 +66,20 @@ void AStopSSeqVO_PSP()
 
 TBOOL APlaySSeqVO_PSP( TINT a_iSubstream )
 {
-	AStopSSeqVO_PSP();
-	if ( a_iSubstream < 0 || !s_MenuSoundManager_PSP.IsCreated() )
+	if ( a_iSubstream < 0 )
+	{
+		AStopSSeqVO_PSP();
 		return TFALSE;
+	}
 	TCHAR szPath[ 72 ];
 	TStringManager::String8Format( szPath, TARRAYSIZE( szPath ), "local:Data/ScriptedSequence/SS01/Voice/%d.padp", a_iSubstream );
-	if ( !s_SSeqVoiceStream_PSP.Create( szPath ) )
+	return APlayVoiceStream_PSP( szPath );
+}
+
+TBOOL APlayVoiceStream_PSP( const TCHAR* a_szPath )
+{
+	AStopSSeqVO_PSP();
+	if ( !s_MenuSoundManager_PSP.IsCreated() || !s_SSeqVoiceStream_PSP.Create( a_szPath ) )
 		return TFALSE;
 	s_hSSeqVoice_PSP = s_MenuMixer_PSP.PlayStream( &s_SSeqVoiceStream_PSP );
 	if ( s_hSSeqVoice_PSP != ASoundMixer_PSP::INVALID_VOICE )

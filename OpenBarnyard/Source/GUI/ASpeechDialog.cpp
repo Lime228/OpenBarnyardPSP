@@ -1,13 +1,17 @@
 #include "pch.h"
 #include "ASpeechDialog.h"
-#include "Helpers/ASpeechDialogManager.h"
 #include "Input/AInputHandler.h"
 #include "Locale/ALocale.h"
 
 #include <GUI/T2GUI.h>
 #include <GUI/T2GUIFontManager.h>
 #include <GUI/T2GUITextureSectionManager.h>
-#include <Input/TInputDeviceKeyboard.h>
+#ifdef TOSHI_SKU_PSP
+#  include <Input/TInputDeviceController.h>
+#else
+#  include "Helpers/ASpeechDialogManager.h"
+#  include <Input/TInputDeviceKeyboard.h>
+#endif
 
 //-----------------------------------------------------------------------------
 // Enables memory debugging.
@@ -228,9 +232,14 @@ void ASpeechDialog::Update( TFLOAT a_fDeltaTime )
 	}
 	else
 	{
+#ifdef TOSHI_SKU_PSP
+		const TBOOL bCanScroll = TTRUE;
+#else
 		ASpeechDialogManager::Speech* pSpeech = TSTATICCAST( ASpeechDialogManager::Speech, m_pOwner );
+		const TBOOL bCanScroll = pSpeech && pSpeech->eState == ASpeechDialogManager::Speech::STATE_SHOWN;
+#endif
 
-		if ( pSpeech && pSpeech->eState == ASpeechDialogManager::Speech::STATE_SHOWN && m_fTextHeight > s_fVisibleTextHeight )
+		if ( bCanScroll && m_fTextHeight > s_fVisibleTextHeight )
 		{
 			// The player can scroll the text
 			TFLOAT fDirection = 0.0f;
@@ -241,10 +250,17 @@ void ASpeechDialog::Update( TFLOAT a_fDeltaTime )
 
 			if ( pController )
 			{
+#ifdef TOSHI_SKU_PSP
+				if ( pController->IsDown( TInputDeviceController::BUTTON_DPAD_DOWN ) )
+					fDirection = -1.0f;
+				else if ( pController->IsDown( TInputDeviceController::BUTTON_DPAD_UP ) )
+					fDirection = 1.0f;
+#else
 				if ( pController->IsDown( TInputDeviceKeyboard::KEY_DOWN ) )
 					fDirection = -1.0f;
 				else if ( pController->IsDown( TInputDeviceKeyboard::KEY_UP ) )
 					fDirection = 1.0f;
+#endif
 			}
 
 			TFLOAT fY = s_fManualScrollSpeed * a_fDeltaTime * fDirection + m_oText.GetTransform().GetTranslation().y;

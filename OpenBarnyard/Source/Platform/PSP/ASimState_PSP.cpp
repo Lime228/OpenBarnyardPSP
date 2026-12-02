@@ -195,6 +195,11 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 		ASetGameRuntimeFailedPath_PSP( s_szSimTerrainRows_PSP );
 		return TFALSE;
 	}
+	if ( !m_MilesWelcome.Load() )
+	{
+		ASetGameRuntimeFailedPath_PSP( AMilesWelcome_PSP::GetDataPath() );
+		return TFALSE;
+	}
 	const ASimStart_PSP& rStart = rReport.oNewGameSimStart;
 	const TFLOAT fAspect = TFLOAT( TRenderInterface_PSP::SCREEN_WIDTH ) / TRenderInterface_PSP::SCREEN_HEIGHT;
 	m_Camera.fFOV = TMath::ATan( TMath::Tan( TMath::DegToRad( 30.0f ) ) / fAspect ) * ( 360.0f / TMath::PI );
@@ -249,6 +254,7 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	rReport.bSimMilesLighting = m_Miles.HasLighting();
 	rReport.vSimMilesPosition = m_Miles.GetPosition();
 	rReport.uiSimMilesDraws = rReport.uiSimMilesPoseUpdates = 0;
+	rReport.uiSimMilesWelcomeLine = 0;
 	rReport.uiSimShadowDraws = rReport.uiSimMarkerDraws = 0;
 	rReport.uiSimFarmObjects = m_WindmillHelper.GetObjectCount();
 	rReport.uiSimFarmDraws = 0;
@@ -285,6 +291,7 @@ void ASimState_PSP::OnActivate()
 
 void ASimState_PSP::OnRemoval()
 {
+	m_MilesWelcome.Close();
 	m_WindmillHelper.Unload();
 	m_Shadows.Unload();
 	m_Miles.Unload();
@@ -294,6 +301,7 @@ void ASimState_PSP::OnRemoval()
 	rReport.uiSimTreeCapsules = 0;
 	rReport.uiSimFarmObjects = rReport.uiSimFarmDraws = 0;
 	rReport.uiSimFarmCollisionTriangles = 0;
+	rReport.uiSimMilesWelcomeLine = 0;
 	AUnloadSimWorld_PSP();
 	BaseClass::OnRemoval();
 }
@@ -324,12 +332,14 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 			UpdateCamera( rPosition, 0.0f, TTRUE );
 	}
 	m_WindmillHelper.Update( m_Camera, a_fDeltaTime );
+	m_MilesWelcome.Update( a_fDeltaTime );
 	m_Shadows.Update( m_PlayerShadow, rPosition, m_Player.GetFacing(), m_TerrainCollision );
 	if ( m_Miles.IsNearby() )
 		m_Shadows.Update( m_MilesShadow, m_Miles.GetPosition(), m_Miles.GetFacing(), m_TerrainCollision );
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	rReport.uiSimUpdates++;
 	rReport.uiSimMilesPoseUpdates = m_Miles.GetPoseUpdates();
+	rReport.uiSimMilesWelcomeLine = m_MilesWelcome.GetLine();
 	rReport.vSimPlayerPosition = rPosition;
 	rReport.vSimCameraPosition.Set( m_Camera.aPosition[ 0 ], m_Camera.aPosition[ 1 ], m_Camera.aPosition[ 2 ], 1.0f );
 	rReport.fSimPlayerSpeed = m_Player.GetMeasuredSpeed();
@@ -359,7 +369,7 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	rReport.uiSimPlayerLightMaps = rReport.uiSimMilesLightMaps = 0;
 	rReport.uiSimPlayerDraws = m_Player.Render( rRenderer, m_Camera, rReport.uiSimPlayerLightMaps );
 	rReport.uiSimMilesDraws = m_Miles.Render( rRenderer, m_Camera, rReport.uiSimMilesLightMaps );
-	rReport.uiSimMarkerDraws = m_Miles.RenderMarker( rRenderer, m_Camera );
+	rReport.uiSimMarkerDraws = !m_MilesWelcome.IsActive() && m_Miles.RenderMarker( rRenderer, m_Camera );
 	if ( rReport.bSimFogActive )
 		rRenderer.ClearFog();
 	rReport.uiSimFrames++;
@@ -367,6 +377,25 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 
 TBOOL ASimState_PSP::ProcessCommand( AInputCommand a_eCommand, const TInputInterface::InputEvent* a_pEvent, TBOOL& a_rStopEvents )
 {
+	const TBOOL bPressed = a_pEvent->GetEventType() == TInputInterface::EVENT_TYPE_GONE_DOWN;
+	if ( ( a_eCommand == AInputCommand_Interact || ( m_MilesWelcome.IsActive() && a_eCommand == AInputCommand_OK ) ) && bPressed )
+	{
+		static constexpr TFLOAT fInteractionRange = 2.5f; // APlayerControlComponent target search radius.
+		const TBOOL bInRange = m_Miles.IsLoaded() &&
+		                      TVector4::DistanceSq( m_Player.GetPosition(), m_Miles.GetPosition() ) < fInteractionRange * fInteractionRange;
+		if ( m_MilesWelcome.Interact( bInRange ) )
+		{
+			m_vStick = TVector2::VEC_ZERO;
+			m_Player.StopMovement();
+			a_rStopEvents = TTRUE;
+			return TTRUE;
+		}
+	}
+	if ( m_MilesWelcome.IsActive() )
+	{
+		a_rStopEvents = TTRUE;
+		return TTRUE;
+	}
 	if ( a_eCommand == AInputCommand_Move )
 	{
 		m_vStick.x += a_pEvent->GetMagnitudeFloat( 0 );
@@ -376,7 +405,7 @@ TBOOL ASimState_PSP::ProcessCommand( AInputCommand a_eCommand, const TInputInter
 	}
 	if ( a_eCommand != AInputCommand_Start && a_eCommand != AInputCommand_Quit && a_eCommand != AInputCommand_Cancel )
 		return BaseClass::ProcessCommand( a_eCommand, a_pEvent, a_rStopEvents );
-	if ( a_pEvent->GetEventType() != TInputInterface::EVENT_TYPE_GONE_DOWN )
+	if ( !bPressed )
 		return TTRUE;
 
 	a_rStopEvents = TTRUE;
