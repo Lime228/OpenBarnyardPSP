@@ -26,6 +26,7 @@ private:
 	static constexpr TUINT MAX_LINES = 16;
 	Speech m_aSpeech[ MAX_LINES ];
 	ASpeechDialog m_Dialog;
+	TWCHAR m_wszLine[ 512 ];
 	TUINT m_uiLines = 0;
 	TINT m_iLine = -1;
 	TBOOL m_bReadDialogue = TFALSE;

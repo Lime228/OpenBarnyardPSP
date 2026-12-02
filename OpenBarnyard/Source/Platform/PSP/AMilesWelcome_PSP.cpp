@@ -2,6 +2,7 @@
 #include "AMilesWelcome_PSP.h"
 #include "AVOStream_PSP.h"
 #include "GameInterface/AFrontEndNewGameSelectState.h"
+#include "Locale/ALocale.h"
 #include "Locale/ALocaleManager.h"
 
 #include <File/TFile.h>
@@ -41,7 +42,8 @@ TBOOL AMilesWelcome_PSP::Load()
 	for ( TUINT i = 0; i < aHeader[ 2 ]; i++ )
 	{
 		const Speech& rSpeech = m_aSpeech[ i ];
-		if ( rSpeech.uiMessage == 0 || rSpeech.uiMessage > 0xffff || rSpeech.iVoice < -1 || rSpeech.uiSpeaker > 1 )
+		if ( rSpeech.uiMessage == 0 || rSpeech.uiMessage >= TUINT( ALocaleManager::Interface()->GetNumStrings() ) ||
+		     rSpeech.iVoice < -1 || rSpeech.uiSpeaker > 1 )
 			return TFALSE;
 	}
 	m_uiLines = aHeader[ 2 ];
@@ -81,10 +83,32 @@ TBOOL AMilesWelcome_PSP::Interact( TBOOL a_bInRange )
 void AMilesWelcome_PSP::ShowLine()
 {
 	const Speech& rSpeech = m_aSpeech[ m_iLine ];
-	const TWCHAR* wszName = rSpeech.uiSpeaker != 0 ? AFrontEndNewGameSelectState::GetPlayerSelection_PSP().wszName : L"Miles";
+	const TWCHAR* wszPlayerName = AFrontEndNewGameSelectState::GetPlayerSelection_PSP().wszName;
+	const TWCHAR* wszName = rSpeech.uiSpeaker != 0 ? wszPlayerName : L"Miles";
+	TWCHAR wszFormatted[ TARRAYSIZE( m_wszLine ) ];
+	ALocale::FormatInputTags( wszFormatted, TARRAYSIZE( wszFormatted ), rSpeech.uiMessage );
+
+	// ASpeechActivity substitutes the active profile in the retail player-name tag.
+	static constexpr TWCHAR s_wszPlayerTag[] = L"%player_name";
+	static constexpr TSIZE s_uiTagLength = TARRAYSIZE( s_wszPlayerTag ) - 1;
+	TSIZE uiLength = 0;
+	const TWCHAR* pSource = wszFormatted;
+	while ( *pSource != L'\0' && uiLength + 1 < TARRAYSIZE( m_wszLine ) )
+	{
+		if ( TStringManager::String16Compare( pSource, s_wszPlayerTag, s_uiTagLength ) == 0 )
+		{
+			for ( const TWCHAR* pName = wszPlayerName; *pName != L'\0' && uiLength + 1 < TARRAYSIZE( m_wszLine ); pName++ )
+				m_wszLine[ uiLength++ ] = *pName;
+			pSource += s_uiTagLength;
+		}
+		else
+			m_wszLine[ uiLength++ ] = *pSource++;
+	}
+	m_wszLine[ uiLength ] = L'\0';
+
 	m_Dialog.Reset();
 	m_Dialog.SetName( wszName, 0xff8de57c );
-	m_Dialog.SetText( ALocaleManager::Interface()->GetString( rSpeech.uiMessage ), 0xffffffff );
+	m_Dialog.SetText( m_wszLine, 0xffffffff );
 	m_Dialog.ShowPrompt();
 	if ( rSpeech.iVoice >= 0 )
 	{
