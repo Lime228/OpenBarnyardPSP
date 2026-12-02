@@ -74,4 +74,16 @@ TWCHAR* T2String16::Copy( TWCHAR* a_pDestination, const TWCHAR* a_pSource, TSIZE
 	return a_pDestination;
 }
 
+TWCHAR* T2String16::CopySafe( TWCHAR* a_pDestination, const TWCHAR* a_pSource, TSIZE a_uiSize )
+{
+	if ( a_uiSize == 0 )
+		return a_pDestination;
+
+	const TSIZE uiLength = Length( a_pSource );
+	const TSIZE uiCount = uiLength < a_uiSize - 1 ? uiLength : a_uiSize - 1;
+	Copy( a_pDestination, a_pSource, uiCount );
+	a_pDestination[ uiCount ] = L'\0';
+	return a_pDestination;
+}
+
 TOSHI_NAMESPACE_END
