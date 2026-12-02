@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package EnvMain tree families and their original visibility-row placements."""
+"""Package EnvMain tree meshes, visibility-row placements and collision capsules."""
 
 import argparse
 import json
@@ -22,6 +22,7 @@ from inventory_retail_sequence import retail_file
 MAX_INSTANCES = 1302
 MAX_MESHES = 48
 MAX_TEXTURES = 32
+TREE_COLLISION_FILE = "tree-collision.pstc"
 IDENTITY = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))
 
 
@@ -58,6 +59,33 @@ def bind_locators(locators: list, sections: list, prefixes: dict[str, int]) -> l
     if not trees or len(trees) > MAX_INSTANCES or len({locator["index"] for locator, _, _ in trees}) != len(trees):
         raise ValueError("invalid original EnvMain tree placements")
     return trees
+
+
+def pack_tree_collision(trees: list[tuple]) -> tuple[bytes, int]:
+    capsules = []
+    for locator, _, _ in trees:
+        # ATreeManager::CreateInstances uses simple capsules in EnvMain.
+        if locator["flags2"] < 0:
+            continue
+        x, z, height = locator["position"]
+        y = 0.7 - height
+        scale = locator["scale"]
+        name = locator["name"].casefold()
+        if name.startswith("treelittle"):
+            radius, length = 0.3 * scale, 3.7 * scale
+        elif name.startswith("busha"):
+            y += 0.5
+            radius, length = 1.1 * scale, 0.6 * scale + 0.5
+        else:
+            radius, length = 1.3 * scale, 5.7 * scale
+        if not (all(math.isfinite(value) for value in (x, y, z)) and
+                0.0 < radius <= 100.0 and 0.0 < length <= 100.0):
+            raise ValueError(f"invalid EnvMain tree capsule for locator {locator['index']}")
+        capsules.append((x, y, z, radius, length, locator["index"]))
+    # Keep one map-wide list, sorted by X for the PSP broad phase.
+    capsules.sort(key=lambda capsule: capsule[0])
+    header = struct.pack("<4sII", b"PSTC", 1, len(capsules))
+    return header + b"".join(struct.pack("<5fI", *capsule) for capsule in capsules), len(capsules)
 
 
 def merge_mesh(mesh: dict, attachments: list) -> dict:
@@ -143,6 +171,9 @@ def package(tool: Path, install: Path, workspace: Path, source: Path) -> dict:
         library += b"".join(struct.pack("<4B", *mesh) for mesh in meshes)
         (scratch / "trees.pstm").write_bytes(library)
         files["trees.pstm"] = len(library)
+        collision, collision_count = pack_tree_collision(trees)
+        (scratch / TREE_COLLISION_FILE).write_bytes(collision)
+        files[TREE_COLLISION_FILE] = len(collision)
 
         row_counts = {}
         for row in rows:
@@ -155,7 +186,8 @@ def package(tool: Path, install: Path, workspace: Path, source: Path) -> dict:
             (scratch / filename).write_bytes(payload)
             files[filename] = len(payload)
             row_counts[row] = len(selected)
-        report = {"version": 1, "locators": len(trees), "families": families, "meshes": len(meshes),
+        report = {"version": 1, "locators": len(trees), "collision_capsules": collision_count,
+                  "families": families, "meshes": len(meshes),
                   "textures": len(textures), "rows": row_counts, "files": files}
         (scratch / "trees.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         publish_outputs([(scratch / name, output / name) for name in [*files, "trees.json"]])

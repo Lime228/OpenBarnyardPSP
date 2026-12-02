@@ -1483,7 +1483,7 @@ if ($MainGameScene) {
         $destination = Join-Path $collisionDestination 'Trees'
         New-Item -ItemType Directory -Force -Path $destination | Out-Null
         foreach ($entry in $catalog.files.PSObject.Properties) {
-            if ($entry.Name -cnotmatch '^(trees\.pstm|mesh_[0-9]+\.pmes|texture_[0-9]+\.ptex|[A-Za-z0-9_]{1,23}\.pstr)$') {
+            if ($entry.Name -cnotmatch '^(trees\.pstm|tree-collision\.pstc|mesh_[0-9]+\.pmes|texture_[0-9]+\.ptex|[A-Za-z0-9_]{1,23}\.pstr)$') {
                 throw "Invalid EnvMain tree asset name $($entry.Name)."
             }
             $source = Get-Item -LiteralPath (Join-Path $trees $entry.Name)
