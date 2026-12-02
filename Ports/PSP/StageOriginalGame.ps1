@@ -1505,7 +1505,7 @@ if ($MainGameScene) {
         $destination = Join-Path $collisionDestination 'FarmObjects'
         New-Item -ItemType Directory -Force -Path $destination | Out-Null
         foreach ($entry in $catalog.files.PSObject.Properties) {
-            if ($entry.Name -cnotmatch '^(farm-objects\.pfao|mesh_[0-9]+\.pmes|texture_[0-9]+\.ptex)$') {
+            if ($entry.Name -cnotmatch '^(farm-objects\.pfao|farm-collision\.psfc|mesh_[0-9]+\.pmes|texture_[0-9]+\.ptex)$') {
                 throw "Invalid EnvMain farm object asset name $($entry.Name)."
             }
             $source = Get-Item -LiteralPath (Join-Path $farmObjects $entry.Name)
