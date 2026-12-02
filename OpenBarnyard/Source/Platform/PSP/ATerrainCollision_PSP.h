@@ -35,6 +35,7 @@ public:
 	TINT FindSection( const Toshi::TVector4& a_rCameraPosition, TUINT a_uiPrevious ) const;
 	TUINT GetTriangleCount() const { return m_uiTriangles; }
 	TUINT GetTreeCapsuleCount() const { return m_uiTreeCapsules; }
+	TUINT GetFarmTriangleCount() const { return m_uiFarmIndices / 3; }
 	TSIZE GetResidentBytes() const { return m_uiResidentBytes; }
 	const TCHAR* GetFailedPath() const { return m_szPath; }
 
@@ -47,6 +48,8 @@ private:
 	static constexpr TUINT TRIANGLES_PER_BLOCK = 32;
 	static constexpr TUINT INDICES_PER_BLOCK = 3 * TRIANGLES_PER_BLOCK;
 	static constexpr TUINT MAX_TRIANGLE_BLOCKS = MAX_TRIANGLES / TRIANGLES_PER_BLOCK + MAX_PACKS * MAX_MESHES_PER_PACK;
+	static constexpr TUINT MAX_FARM_VERTICES = 32;
+	static constexpr TUINT MAX_FARM_INDICES = 64 * 3;
 
 	struct Bounds
 	{
@@ -86,6 +89,7 @@ private:
 	};
 
 	TBOOL LoadTreeCapsules();
+	TBOOL LoadFarmCollision();
 	TBOOL ApplyPackMask( TUINT a_uiMask );
 	TBOOL LoadPack( Pack& a_rPack, TUINT a_uiIndex );
 	TBOOL BuildPackBounds( Pack& a_rPack );
@@ -110,5 +114,9 @@ private:
 	TreeCapsule* m_pTreeCapsules = TNULL;
 	TUINT m_uiTreeCapsules = 0;
 	TFLOAT m_fMaxTreeRadius = 0.0f;
+	Toshi::TVector3 m_aFarmVertices[ MAX_FARM_VERTICES ];
+	TUINT16 m_aFarmIndices[ MAX_FARM_INDICES ];
+	Bounds m_oFarmBounds;
+	TUINT m_uiFarmIndices = 0;
 	TCHAR m_szPath[ 88 ] = {};
 };

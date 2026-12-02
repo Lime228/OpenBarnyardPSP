@@ -13,6 +13,7 @@ TOSHI_NAMESPACE_USING
 
 static constexpr TCHAR s_szInitialCollision_PSP[] = "local:Data/Terrain/EnvMain/initial.pscl";
 static constexpr TCHAR s_szTreeCollision_PSP[] = "local:Data/Terrain/EnvMain/Trees/tree-collision.pstc";
+static constexpr TCHAR s_szFarmCollision_PSP[] = "local:Data/Terrain/EnvMain/FarmObjects/farm-collision.psfc";
 static constexpr TSIZE s_uiCollisionNameBytes_PSP = 48;
 
 static_assert( sizeof( TTMDBase::CollisionHeader ) == 8 );
@@ -125,10 +126,9 @@ TBOOL ATerrainCollision_PSP::LoadInitial()
 		return TFALSE;
 	}
 	m_uiActivePackMask = uiInitialMask;
-	if ( !LoadTreeCapsules() )
+	if ( !LoadTreeCapsules() || !LoadFarmCollision() )
 	{
 		Unload();
-		TStringManager::String8Copy( m_szPath, s_szTreeCollision_PSP, TARRAYSIZE( m_szPath ) );
 		return TFALSE;
 	}
 	m_szPath[ 0 ] = '\0';
@@ -137,6 +137,7 @@ TBOOL ATerrainCollision_PSP::LoadInitial()
 
 TBOOL ATerrainCollision_PSP::LoadTreeCapsules()
 {
+	TStringManager::String8Copy( m_szPath, s_szTreeCollision_PSP, TARRAYSIZE( m_szPath ) );
 	TFile* pFile = TFile::Create( s_szTreeCollision_PSP, TFILEMODE_READ | TFILEMODE_NOBUFFER );
 	if ( pFile == TNULL )
 		return TTRUE; // Earlier stages have no tree collision catalog.
@@ -168,6 +169,45 @@ TBOOL ATerrainCollision_PSP::LoadTreeCapsules()
 		m_fMaxTreeRadius = TMath::Max( m_fMaxTreeRadius, rCapsule.fRadius );
 	}
 	m_uiTreeCapsules = uiCount;
+	return TTRUE;
+}
+
+TBOOL ATerrainCollision_PSP::LoadFarmCollision()
+{
+	TStringManager::String8Copy( m_szPath, s_szFarmCollision_PSP, TARRAYSIZE( m_szPath ) );
+	TFile* pFile = TFile::Create( s_szFarmCollision_PSP, TFILEMODE_READ | TFILEMODE_NOBUFFER );
+	if ( pFile == TNULL )
+		return TTRUE;
+
+	TUINT32 aHeader[ 4 ];
+	TBOOL bRead = pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
+	              aHeader[ 0 ] == 0x43465350 && aHeader[ 1 ] == 1 &&
+	              aHeader[ 2 ] >= 3 && aHeader[ 2 ] <= MAX_FARM_VERTICES &&
+	              aHeader[ 3 ] >= 3 && aHeader[ 3 ] <= MAX_FARM_INDICES && aHeader[ 3 ] % 3 == 0;
+	if ( bRead )
+	{
+		const TSIZE uiVertices = aHeader[ 2 ] * sizeof( TVector3 );
+		const TSIZE uiIndices = aHeader[ 3 ] * sizeof( TUINT16 );
+		bRead = pFile->GetSize() == sizeof( aHeader ) + uiVertices + uiIndices &&
+		        pFile->Read( m_aFarmVertices, uiVertices ) == uiVertices &&
+		        pFile->Read( m_aFarmIndices, uiIndices ) == uiIndices;
+	}
+	pFile->Destroy();
+	if ( !bRead )
+		return TFALSE;
+
+	m_oFarmBounds = { m_aFarmVertices[ 0 ], m_aFarmVertices[ 0 ] };
+	for ( TUINT i = 0; i < aHeader[ 2 ]; i++ )
+	{
+		const TVector3& rVertex = m_aFarmVertices[ i ];
+		if ( !TMath::IsFinite( rVertex.x ) || !TMath::IsFinite( rVertex.y ) || !TMath::IsFinite( rVertex.z ) )
+			return TFALSE;
+		m_oFarmBounds.Include( rVertex );
+	}
+	for ( TUINT i = 0; i < aHeader[ 3 ]; i++ )
+		if ( m_aFarmIndices[ i ] >= aHeader[ 2 ] )
+			return TFALSE;
+	m_uiFarmIndices = aHeader[ 3 ];
 	return TTRUE;
 }
 
@@ -319,6 +359,7 @@ void ATerrainCollision_PSP::Unload()
 	m_pTreeCapsules = TNULL;
 	m_uiTreeCapsules = 0;
 	m_fMaxTreeRadius = 0.0f;
+	m_uiFarmIndices = 0;
 	for ( Pack& rPack : m_aPacks )
 	{
 		rPack.oTRB.Close();
@@ -538,6 +579,18 @@ TBOOL ATerrainCollision_PSP::CollideSweptSphere( const TVector4& a_rCenter, TFLO
 						bHit = TTRUE;
 				}
 			}
+		}
+	}
+	// Farm meshes use the original default collision group and are resident independently of the VIS row.
+	if ( m_uiFarmIndices != 0 && m_oFarmBounds.Overlaps( oSweep ) )
+	{
+		for ( TUINT i = 0; i < m_uiFarmIndices; i += 3 )
+		{
+			const TUINT16* pFace = &m_aFarmIndices[ i ];
+			if ( ASweepTerrainTriangle_PSP( m_aFarmVertices[ pFace[ 0 ] ], m_aFarmVertices[ pFace[ 1 ] ],
+			                                m_aFarmVertices[ pFace[ 2 ] ], vCenter, a_fRadius, vDirection,
+			                                a_rfDistance, vNormal, a_bCamera ) )
+				bHit = TTRUE;
 		}
 	}
 	if ( bHit )

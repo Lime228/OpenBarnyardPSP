@@ -252,6 +252,7 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	rReport.uiSimShadowDraws = rReport.uiSimMarkerDraws = 0;
 	rReport.uiSimFarmObjects = m_WindmillHelper.GetObjectCount();
 	rReport.uiSimFarmDraws = 0;
+	rReport.uiSimFarmCollisionTriangles = m_TerrainCollision.GetFarmTriangleCount();
 	rReport.bSimFogActive = TFALSE;
 	rReport.uiSimFrames = 0;
 	rReport.uiSimUpdates = 0;
@@ -292,6 +293,7 @@ void ASimState_PSP::OnRemoval()
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	rReport.uiSimTreeCapsules = 0;
 	rReport.uiSimFarmObjects = rReport.uiSimFarmDraws = 0;
+	rReport.uiSimFarmCollisionTriangles = 0;
 	AUnloadSimWorld_PSP();
 	BaseClass::OnRemoval();
 }
