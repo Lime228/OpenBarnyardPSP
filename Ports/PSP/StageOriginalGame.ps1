@@ -1494,6 +1494,28 @@ if ($MainGameScene) {
         }
         Write-Output "Staged $($catalog.locators) original EnvMain trees and bushes"
     }
+    $farmObjects = Join-Path $MainGameDirectory 'FarmObjects'
+    $farmManifest = Join-Path $farmObjects 'farm-objects.json'
+    if (Test-Path -LiteralPath $farmManifest -PathType Leaf) {
+        $catalog = Get-Content -LiteralPath $farmManifest -Raw | ConvertFrom-Json
+        if ($catalog.version -ne 1 -or $catalog.locators.Count -ne 5 -or $catalog.meshes -le 0 -or
+            $catalog.textures -le 0 -or $catalog.files.'farm-objects.pfao' -le 0) {
+            throw 'Invalid original EnvMain farm object catalog.'
+        }
+        $destination = Join-Path $collisionDestination 'FarmObjects'
+        New-Item -ItemType Directory -Force -Path $destination | Out-Null
+        foreach ($entry in $catalog.files.PSObject.Properties) {
+            if ($entry.Name -cnotmatch '^(farm-objects\.pfao|mesh_[0-9]+\.pmes|texture_[0-9]+\.ptex)$') {
+                throw "Invalid EnvMain farm object asset name $($entry.Name)."
+            }
+            $source = Get-Item -LiteralPath (Join-Path $farmObjects $entry.Name)
+            if ($source.PSIsContainer -or $source.Length -ne $entry.Value) {
+                throw "Invalid original EnvMain farm object asset $($entry.Name)."
+            }
+            Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
+        }
+        Write-Output "Staged $($catalog.locators.Count) original EnvMain farm objects"
+    }
     if ($MainGameVisibilityRows -or $MainGameAllVisibilityRows) {
         $visibility = Get-Content -LiteralPath (Join-Path $MainGameDirectory 'envmain.vis.json') -Raw | ConvertFrom-Json
         $initialRow = [string]$start.initial_visibility_row
