@@ -1494,6 +1494,27 @@ if ($MainGameScene) {
         }
         Write-Output "Staged $($catalog.locators) original EnvMain trees and bushes"
     }
+    $welcome = Join-Path $MainGameDirectory 'MilesWelcome'
+    $welcomeManifest = Join-Path $welcome 'dialogue.json'
+    if ($MainGameAnimals -and (Test-Path -LiteralPath $welcomeManifest -PathType Leaf)) {
+        $catalog = Get-Content -LiteralPath $welcomeManifest -Raw | ConvertFrom-Json
+        if ($catalog.version -ne 1 -or $catalog.lines -le 0 -or $catalog.files.'dialogue.psmw' -le 0) {
+            throw 'Invalid original Miles Welcome dialogue catalog.'
+        }
+        $destination = Join-Path $runtimePath 'Data\Interactions\MilesWelcome'
+        New-Item -ItemType Directory -Force -Path $destination | Out-Null
+        foreach ($entry in $catalog.files.PSObject.Properties) {
+            if ($entry.Name -cnotmatch '^(dialogue\.psmw|[0-9]+\.padp)$') {
+                throw "Invalid Miles Welcome asset name $($entry.Name)."
+            }
+            $source = Get-Item -LiteralPath (Join-Path $welcome $entry.Name)
+            if ($source.PSIsContainer -or $source.Length -ne $entry.Value) {
+                throw "Invalid original Miles Welcome asset $($entry.Name)."
+            }
+            Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
+        }
+        Write-Output "Staged $($catalog.lines) original Miles Welcome dialogue lines"
+    }
     $farmObjects = Join-Path $MainGameDirectory 'FarmObjects'
     $farmManifest = Join-Path $farmObjects 'farm-objects.json'
     if (Test-Path -LiteralPath $farmManifest -PathType Leaf) {
