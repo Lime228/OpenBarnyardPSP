@@ -31,14 +31,25 @@ private:
 		TCHAR szName[ 24 ];
 	};
 
+	struct SavedSpeaker
+	{
+		Toshi::TVector4 vPosition;
+		Toshi::TVector4 vFacing;
+	};
+
 	TBOOL LoadTerrainRows();
 	TBOOL UpdateTerrainRow( const Toshi::TVector4& a_rCameraPosition );
 	void UpdateCamera( const Toshi::TVector4& a_rPlayerPosition, TFLOAT a_fDeltaTime, TBOOL a_bPlayerMoved );
+	void StageMilesConversation();
+	void RestoreMilesSpeakers();
+	Toshi::TRenderCamera_PSP GetRenderCamera() const;
 
 	Toshi::TSkinLighting_PSP m_Lighting;
 	ASimPlayer_PSP m_Player;
 	ASimAnimal_PSP m_Miles;
 	AMilesWelcome_PSP m_MilesWelcome;
+	SavedSpeaker m_SavedPlayer;
+	SavedSpeaker m_SavedMiles;
 	AShadowManager_PSP m_Shadows;
 	AWindmillHelper_PSP m_WindmillHelper;
 	AShadowManager_PSP::Shadow m_PlayerShadow;

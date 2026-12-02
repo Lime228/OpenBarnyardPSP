@@ -7,6 +7,7 @@
 
 #include <File/TFile.h>
 #include <GUI/T2GUIFontManager.h>
+#include <Math/TMathInline.h>
 #include <Toshi/TStringManager.h>
 
 TOSHI_NAMESPACE_USING
@@ -23,18 +24,24 @@ TBOOL AMilesWelcome_PSP::Load()
 	Close();
 	m_uiLines = 0;
 	m_bReadDialogue = TFALSE;
+	m_bHasStaging = TFALSE;
 	TFile* pFile = TFile::Create( GetDataPath(), TFILEMODE_READ | TFILEMODE_NOBUFFER );
 	if ( pFile == TNULL )
 		return TTRUE;
 
 	static_assert( sizeof( Speech ) == 12 );
+	static_assert( sizeof( Staging ) == 72 );
 	TUINT32 aHeader[ 3 ];
 	TBOOL bRead = pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
-	              aHeader[ 0 ] == 0x574d5350 && aHeader[ 1 ] == 1 && aHeader[ 2 ] > 0 && aHeader[ 2 ] <= MAX_LINES;
+	              aHeader[ 0 ] == 0x574d5350 && ( aHeader[ 1 ] == 1 || aHeader[ 1 ] == 2 ) &&
+	              aHeader[ 2 ] > 0 && aHeader[ 2 ] <= MAX_LINES;
 	if ( bRead )
 	{
 		const TSIZE uiBytes = aHeader[ 2 ] * sizeof( Speech );
-		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes && pFile->Read( m_aSpeech, uiBytes ) == uiBytes;
+		const TSIZE uiStagingBytes = aHeader[ 1 ] == 2 ? sizeof( Staging ) : 0;
+		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes + uiStagingBytes &&
+		        pFile->Read( m_aSpeech, uiBytes ) == uiBytes &&
+		        ( uiStagingBytes == 0 || pFile->Read( &m_Staging, uiStagingBytes ) == uiStagingBytes );
 	}
 	pFile->Destroy();
 	if ( !bRead )
@@ -45,6 +52,23 @@ TBOOL AMilesWelcome_PSP::Load()
 		if ( rSpeech.uiMessage == 0 || rSpeech.uiMessage >= TUINT( ALocaleManager::Interface()->GetNumStrings() ) ||
 		     rSpeech.iVoice < -1 || rSpeech.uiSpeaker > 1 )
 			return TFALSE;
+	}
+	if ( aHeader[ 1 ] == 2 )
+	{
+		const TVector3 vBetweenActors = m_Staging.vMiles - m_Staging.vPlayer;
+		const TFLOAT fSpacing = vBetweenActors.x * vBetweenActors.x + vBetweenActors.z * vBetweenActors.z;
+		if ( !TMath::IsFinite( m_Staging.vPlayer.MagnitudeSq() ) || !TMath::IsFinite( m_Staging.vMiles.MagnitudeSq() ) ||
+		     !( fSpacing > 0.0001f ) )
+			return TFALSE;
+
+		for ( const Camera& rCamera : m_Staging.aCameras )
+		{
+			const TVector3 vDirection = rCamera.vTarget - rCamera.vPosition;
+			if ( !TMath::IsFinite( rCamera.vPosition.MagnitudeSq() ) || !TMath::IsFinite( rCamera.vTarget.MagnitudeSq() ) ||
+			     !( vDirection.x * vDirection.x + vDirection.z * vDirection.z > 0.0001f ) )
+				return TFALSE;
+		}
+		m_bHasStaging = TTRUE;
 	}
 	m_uiLines = aHeader[ 2 ];
 	return TTRUE;

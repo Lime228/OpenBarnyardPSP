@@ -196,6 +196,13 @@ TBOOL ASimAnimal_PSP::LoadMarker()
 	return TTRUE;
 }
 
+void ASimAnimal_PSP::SetPlacement( const TVector4& a_rPosition, const TVector4& a_rFacing )
+{
+	m_vPosition = a_rPosition;
+	m_vFacing = a_rFacing;
+	m_Model.SetTransform( m_vPosition, m_vFacing );
+}
+
 void ASimAnimal_PSP::Unload()
 {
 	m_MarkerModel.Unload();

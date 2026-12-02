@@ -115,6 +115,14 @@ void ASimPlayer_PSP::UpdateTurning( TFLOAT a_fStep )
 	m_vFacing.NormaliseXZ();
 }
 
+void ASimPlayer_PSP::SetPlacement( const TVector4& a_rPosition, const TVector4& a_rFacing )
+{
+	m_vPosition = a_rPosition;
+	m_vFacing = m_vDesiredFacing = a_rFacing;
+	m_fSpeed = m_fTurnSpeed = m_fMeasuredSpeed = 0.0f;
+	m_Model.SetTransform( m_vPosition, m_vFacing );
+}
+
 void ASimPlayer_PSP::UpdateMovement( TFLOAT a_fDeltaTime, const TVector2& a_rStick, const TRenderCamera_PSP& a_rCamera,
                                      const ATerrainCollision_PSP& a_rCollision )
 {

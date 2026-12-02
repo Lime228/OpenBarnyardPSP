@@ -182,6 +182,63 @@ void ASimState_PSP::UpdateCamera( const TVector4& a_rPlayerPosition, TFLOAT a_fD
 	};
 }
 
+void ASimState_PSP::StageMilesConversation()
+{
+	const AMilesWelcome_PSP::Staging* pStaging = m_MilesWelcome.GetStaging();
+	if ( pStaging == TNULL )
+		return;
+
+	m_SavedPlayer = { m_Player.GetPosition(), m_Player.GetFacing() };
+	m_SavedMiles = { m_Miles.GetPosition(), m_Miles.GetFacing() };
+
+	TVector4 vPlayer( pStaging->vPlayer );
+	const TVector4 vMiles( pStaging->vMiles );
+	TVector4 vFacing = vMiles - vPlayer;
+	vFacing.y = 0.0f;
+	vFacing.NormaliseXZ();
+
+	// ASpeechSeqActivity settles the player onto terrain from the rig's first spot.
+	const TFLOAT fRayOrigin = vPlayer.y - 1.5f;
+	TFLOAT fDistance = 40.0f;
+	if ( m_TerrainCollision.CollideVertical( vPlayer.x, vPlayer.z, fRayOrigin, TTRUE, fDistance ) )
+		vPlayer.y = fRayOrigin + fDistance * 0.9f;
+
+	m_Player.SetPlacement( vPlayer, vFacing );
+	m_Miles.SetPlacement( vMiles, vFacing * -1.0f );
+	m_Shadows.Update( m_PlayerShadow, vPlayer, m_Player.GetFacing(), m_TerrainCollision );
+	m_Shadows.Update( m_MilesShadow, vMiles, m_Miles.GetFacing(), m_TerrainCollision );
+}
+
+void ASimState_PSP::RestoreMilesSpeakers()
+{
+	if ( m_MilesWelcome.GetStaging() == TNULL )
+		return;
+
+	m_Player.SetPlacement( m_SavedPlayer.vPosition, m_SavedPlayer.vFacing );
+	m_Miles.SetPlacement( m_SavedMiles.vPosition, m_SavedMiles.vFacing );
+	m_Shadows.Update( m_PlayerShadow, m_Player.GetPosition(), m_Player.GetFacing(), m_TerrainCollision );
+	m_Shadows.Update( m_MilesShadow, m_Miles.GetPosition(), m_Miles.GetFacing(), m_TerrainCollision );
+}
+
+TRenderCamera_PSP ASimState_PSP::GetRenderCamera() const
+{
+	if ( !m_MilesWelcome.IsActive() || m_MilesWelcome.GetStaging() == TNULL )
+		return m_Camera;
+
+	const auto& rCamera = m_MilesWelcome.GetActiveCamera();
+	TVector3 vDirection = rCamera.vTarget - rCamera.vPosition;
+	vDirection.Normalize();
+	TVector3 vUp( -vDirection.x * vDirection.y, 1.0f - vDirection.y * vDirection.y, -vDirection.z * vDirection.y );
+	vUp.Normalize();
+	return {
+		{ rCamera.vPosition.x, rCamera.vPosition.y, rCamera.vPosition.z },
+		{ vDirection.x, vDirection.y, vDirection.z },
+		{ vUp.x, vUp.y, vUp.z },
+		m_Camera.fFOV,
+		m_Camera.fNear,
+	};
+}
+
 TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 {
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
@@ -322,16 +379,20 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 		ASetGameRuntimeFailedPath_PSP( "envmain-miles-pose" );
 		ASetGameRuntimePhase_PSP( "sim-world-failed" );
 	}
-	const TBOOL bPlayerMoved = rPosition.x != vPrevious.x || rPosition.y != vPrevious.y || rPosition.z != vPrevious.z;
-	const TFLOAT fPreviousCameraDistance = m_fCameraDistance;
-	UpdateCamera( rPosition, a_fDeltaTime, bPlayerMoved );
-	if ( bPlayerMoved || m_fCameraDistance != fPreviousCameraDistance )
+	if ( !m_MilesWelcome.IsActive() || m_MilesWelcome.GetStaging() == TNULL )
 	{
-		const TVector4 vCamera( m_Camera.aPosition[ 0 ], m_Camera.aPosition[ 1 ], m_Camera.aPosition[ 2 ], 1.0f );
-		if ( UpdateTerrainRow( vCamera ) )
-			UpdateCamera( rPosition, 0.0f, TTRUE );
+		const TBOOL bPlayerMoved = rPosition.x != vPrevious.x || rPosition.y != vPrevious.y || rPosition.z != vPrevious.z;
+		const TFLOAT fPreviousCameraDistance = m_fCameraDistance;
+		UpdateCamera( rPosition, a_fDeltaTime, bPlayerMoved );
+		if ( bPlayerMoved || m_fCameraDistance != fPreviousCameraDistance )
+		{
+			const TVector4 vCamera( m_Camera.aPosition[ 0 ], m_Camera.aPosition[ 1 ], m_Camera.aPosition[ 2 ], 1.0f );
+			if ( UpdateTerrainRow( vCamera ) )
+				UpdateCamera( rPosition, 0.0f, TTRUE );
+		}
 	}
-	m_WindmillHelper.Update( m_Camera, a_fDeltaTime );
+	const TRenderCamera_PSP oCamera = GetRenderCamera();
+	m_WindmillHelper.Update( oCamera, a_fDeltaTime );
 	m_MilesWelcome.Update( a_fDeltaTime );
 	m_Shadows.Update( m_PlayerShadow, rPosition, m_Player.GetFacing(), m_TerrainCollision );
 	if ( m_Miles.IsNearby() )
@@ -341,7 +402,8 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	rReport.uiSimMilesPoseUpdates = m_Miles.GetPoseUpdates();
 	rReport.uiSimMilesWelcomeLine = m_MilesWelcome.GetLine();
 	rReport.vSimPlayerPosition = rPosition;
-	rReport.vSimCameraPosition.Set( m_Camera.aPosition[ 0 ], m_Camera.aPosition[ 1 ], m_Camera.aPosition[ 2 ], 1.0f );
+	rReport.vSimMilesPosition = m_Miles.GetPosition();
+	rReport.vSimCameraPosition.Set( oCamera.aPosition[ 0 ], oCamera.aPosition[ 1 ], oCamera.aPosition[ 2 ], 1.0f );
 	rReport.fSimPlayerSpeed = m_Player.GetMeasuredSpeed();
 	rReport.uiSimPlayerMotion = m_Player.GetMotion();
 	rReport.uiSimPlayerMotionMask |= 1U << rReport.uiSimPlayerMotion;
@@ -361,15 +423,16 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 {
 	TRenderInterface_PSP& rRenderer = AGetRenderInterface_PSP();
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
-	ARenderSimWorld_PSP( m_Camera, a_fDeltaTime );
-	rReport.uiSimFarmDraws = m_WindmillHelper.Render( rRenderer, m_Camera );
-	rReport.uiSimShadowDraws = m_Shadows.Render( m_PlayerShadow, rRenderer, m_Camera );
-	if ( m_Miles.IsNearby() && m_Shadows.Render( m_MilesShadow, rRenderer, m_Camera ) )
+	const TRenderCamera_PSP oCamera = GetRenderCamera();
+	ARenderSimWorld_PSP( oCamera, a_fDeltaTime );
+	rReport.uiSimFarmDraws = m_WindmillHelper.Render( rRenderer, oCamera );
+	rReport.uiSimShadowDraws = m_Shadows.Render( m_PlayerShadow, rRenderer, oCamera );
+	if ( m_Miles.IsNearby() && m_Shadows.Render( m_MilesShadow, rRenderer, oCamera ) )
 		rReport.uiSimShadowDraws++;
 	rReport.uiSimPlayerLightMaps = rReport.uiSimMilesLightMaps = 0;
-	rReport.uiSimPlayerDraws = m_Player.Render( rRenderer, m_Camera, rReport.uiSimPlayerLightMaps );
-	rReport.uiSimMilesDraws = m_Miles.Render( rRenderer, m_Camera, rReport.uiSimMilesLightMaps );
-	rReport.uiSimMarkerDraws = !m_MilesWelcome.IsActive() && m_Miles.RenderMarker( rRenderer, m_Camera );
+	rReport.uiSimPlayerDraws = m_Player.Render( rRenderer, oCamera, rReport.uiSimPlayerLightMaps );
+	rReport.uiSimMilesDraws = m_Miles.Render( rRenderer, oCamera, rReport.uiSimMilesLightMaps );
+	rReport.uiSimMarkerDraws = !m_MilesWelcome.IsActive() && m_Miles.RenderMarker( rRenderer, oCamera );
 	if ( rReport.bSimFogActive )
 		rRenderer.ClearFog();
 	rReport.uiSimFrames++;
@@ -378,7 +441,8 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 TBOOL ASimState_PSP::ProcessCommand( AInputCommand a_eCommand, const TInputInterface::InputEvent* a_pEvent, TBOOL& a_rStopEvents )
 {
 	const TBOOL bPressed = a_pEvent->GetEventType() == TInputInterface::EVENT_TYPE_GONE_DOWN;
-	if ( ( a_eCommand == AInputCommand_Interact || ( m_MilesWelcome.IsActive() && a_eCommand == AInputCommand_OK ) ) && bPressed )
+	const TBOOL bWasSpeaking = m_MilesWelcome.IsActive();
+	if ( ( a_eCommand == AInputCommand_Interact || ( bWasSpeaking && a_eCommand == AInputCommand_OK ) ) && bPressed )
 	{
 		static constexpr TFLOAT fInteractionRange = 2.5f; // APlayerControlComponent target search radius.
 		const TBOOL bInRange = m_Miles.IsLoaded() &&
@@ -387,6 +451,10 @@ TBOOL ASimState_PSP::ProcessCommand( AInputCommand a_eCommand, const TInputInter
 		{
 			m_vStick = TVector2::VEC_ZERO;
 			m_Player.StopMovement();
+			if ( !bWasSpeaking )
+				StageMilesConversation();
+			else if ( !m_MilesWelcome.IsActive() )
+				RestoreMilesSpeakers();
 			a_rStopEvents = TTRUE;
 			return TTRUE;
 		}

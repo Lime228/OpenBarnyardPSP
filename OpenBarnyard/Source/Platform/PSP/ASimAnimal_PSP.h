@@ -7,6 +7,7 @@ class ASimAnimal_PSP
 public:
 	TBOOL Load( const Toshi::TSkinLighting_PSP* a_pLighting );
 	void Unload();
+	void SetPlacement( const Toshi::TVector4& a_rPosition, const Toshi::TVector4& a_rFacing );
 	TBOOL Update( TFLOAT a_fDeltaTime, const Toshi::TVector4& a_rPlayerPosition );
 	TUINT Render( Toshi::TRenderInterface_PSP& a_rRenderer, const Toshi::TRenderCamera_PSP& a_rCamera,
 	              TUINT& a_rLightMapDraws ) const;

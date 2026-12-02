@@ -13,6 +13,7 @@ public:
 	TBOOL Load( const ASimStart_PSP& a_rStart, TUINT a_uiGender, TUINT a_uiCostume, const Toshi::TSkinLighting_PSP* a_pLighting );
 	void Unload();
 	void StopMovement() { m_fSpeed = 0.0f; }
+	void SetPlacement( const Toshi::TVector4& a_rPosition, const Toshi::TVector4& a_rFacing );
 	TBOOL Update( TFLOAT a_fDeltaTime, const Toshi::TVector2& a_rStick, const Toshi::TRenderCamera_PSP& a_rCamera,
 	              const ATerrainCollision_PSP& a_rCollision );
 	TUINT Render( Toshi::TRenderInterface_PSP& a_rRenderer, const Toshi::TRenderCamera_PSP& a_rCamera,
