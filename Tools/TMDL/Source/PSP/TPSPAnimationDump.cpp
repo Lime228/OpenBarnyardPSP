@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "TPSPAnimationDump.h"
+#include "TPSPModelDump.h"
 
 #include <File/TTRB.h>
 #include <Plugins/PTRB.h>
@@ -123,6 +124,19 @@ TBOOL ExportPSPAnimationInfo( const TCHAR* a_pInputPath, const TCHAR* a_pOutputP
 			        << ", \"overlay\": " << ( rSequence.IsOverlay() ? "true" : "false" ) << " }";
 		}
 		oOutput << ( iCount == 0 ? "]" : "\n  ]" );
+		const TINT iBones = rSkeleton.GetBoneCount();
+		if ( iCount == 0 && iBones > 0 && iBones <= 64 &&
+		     TSIZE( iBones ) <= GetBytesRemaining_PSPAnimation( *pSections, rSkeleton.m_pBones ) / sizeof( TSkeletonBone ) )
+		{
+			TBOOL bNamesFit = TTRUE;
+			for ( TINT i = 0; i < iBones; i++ )
+				bNamesFit = bNamesFit && rSkeleton.GetBone( i )->GetNameLength() <= sizeof( rSkeleton.GetBone( i )->m_szName );
+			if ( bNamesFit )
+			{
+				oOutput << ",\n  \"skeleton\": ";
+				WritePSPModelSkeleton( oOutput, rSkeleton );
+			}
+		}
 	}
 
 	std::ofstream oFile( a_pOutputPath, std::ios::out | std::ios::trunc );
