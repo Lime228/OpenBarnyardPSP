@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "ATerrainCollision_PSP.h"
 
+#include <Core/TMemory.h>
 #include <File/TFile.h>
 #include <Math/TMath.h>
 #include <Math/TMathInline.h>
@@ -11,6 +12,7 @@
 TOSHI_NAMESPACE_USING
 
 static constexpr TCHAR s_szInitialCollision_PSP[] = "local:Data/Terrain/EnvMain/initial.pscl";
+static constexpr TCHAR s_szTreeCollision_PSP[] = "local:Data/Terrain/EnvMain/Trees/tree-collision.pstc";
 static constexpr TSIZE s_uiCollisionNameBytes_PSP = 48;
 
 static_assert( sizeof( TTMDBase::CollisionHeader ) == 8 );
@@ -123,7 +125,49 @@ TBOOL ATerrainCollision_PSP::LoadInitial()
 		return TFALSE;
 	}
 	m_uiActivePackMask = uiInitialMask;
+	if ( !LoadTreeCapsules() )
+	{
+		Unload();
+		TStringManager::String8Copy( m_szPath, s_szTreeCollision_PSP, TARRAYSIZE( m_szPath ) );
+		return TFALSE;
+	}
 	m_szPath[ 0 ] = '\0';
+	return TTRUE;
+}
+
+TBOOL ATerrainCollision_PSP::LoadTreeCapsules()
+{
+	TFile* pFile = TFile::Create( s_szTreeCollision_PSP, TFILEMODE_READ | TFILEMODE_NOBUFFER );
+	if ( pFile == TNULL )
+		return TTRUE; // Earlier stages have no tree collision catalog.
+
+	static_assert( sizeof( TreeCapsule ) == 24 );
+	static constexpr TUINT uiMaxTreeInstances = 1302; // ATreeManager's locator limit.
+	TUINT32 aHeader[ 3 ];
+	const TBOOL bHeader = pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
+	                      aHeader[ 0 ] == 0x43545350 && aHeader[ 1 ] == 1 && aHeader[ 2 ] <= uiMaxTreeInstances;
+	const TUINT uiCount = bHeader ? aHeader[ 2 ] : 0;
+	const TSIZE uiBytes = uiCount * sizeof( TreeCapsule );
+	TBOOL bRead = bHeader && pFile->GetSize() == sizeof( aHeader ) + uiBytes;
+	if ( bRead && uiCount != 0 )
+	{
+		m_pTreeCapsules = static_cast<TreeCapsule*>( TMalloc( uiBytes ) );
+		bRead = m_pTreeCapsules != TNULL && pFile->Read( m_pTreeCapsules, uiBytes ) == uiBytes;
+	}
+	pFile->Destroy();
+	if ( !bRead )
+		return TFALSE;
+
+	for ( TUINT i = 0; i < uiCount; i++ )
+	{
+		const TreeCapsule& rCapsule = m_pTreeCapsules[ i ];
+		if ( !TMath::IsFinite( rCapsule.fX ) || !TMath::IsFinite( rCapsule.fY ) || !TMath::IsFinite( rCapsule.fZ ) ||
+		     !( rCapsule.fRadius > 0.0f && rCapsule.fRadius <= 100.0f && rCapsule.fLength > 0.0f && rCapsule.fLength <= 100.0f ) ||
+		     rCapsule.iLocator < 0 || ( i > 0 && m_pTreeCapsules[ i - 1 ].fX > rCapsule.fX ) )
+			return TFALSE;
+		m_fMaxTreeRadius = TMath::Max( m_fMaxTreeRadius, rCapsule.fRadius );
+	}
+	m_uiTreeCapsules = uiCount;
 	return TTRUE;
 }
 
@@ -270,6 +314,11 @@ TBOOL ATerrainCollision_PSP::BuildPackBounds( Pack& rPack )
 
 void ATerrainCollision_PSP::Unload()
 {
+	if ( m_pTreeCapsules != TNULL )
+		TFree( m_pTreeCapsules );
+	m_pTreeCapsules = TNULL;
+	m_uiTreeCapsules = 0;
+	m_fMaxTreeRadius = 0.0f;
 	for ( Pack& rPack : m_aPacks )
 	{
 		rPack.oTRB.Close();
@@ -443,7 +492,7 @@ static TBOOL ASweepTerrainTriangle_PSP( const TVector3& a_rA, const TVector3& a_
 }
 
 TBOOL ATerrainCollision_PSP::CollideSweptSphere( const TVector4& a_rCenter, TFLOAT a_fRadius, const TVector4& a_rDirection,
-                                                 TFLOAT& a_rfDistance, TVector4& a_rNormal, TBOOL a_bCamera ) const
+	                                             TFLOAT& a_rfDistance, TVector4& a_rNormal, TBOOL a_bCamera, TINT* a_piTreeLocator ) const
 {
 	// Inverse of the original terrain transform, used by the foot rays as well.
 	const TVector4 vCenter( a_rCenter.x, a_rCenter.z, -a_rCenter.y, 1.0f );
@@ -493,13 +542,73 @@ TBOOL ATerrainCollision_PSP::CollideSweptSphere( const TVector4& a_rCenter, TFLO
 	}
 	if ( bHit )
 		a_rNormal.Set( vNormal.x, -vNormal.z, vNormal.y, 0.0f );
-	return bHit;
+	const TINT iTreeLocator = SweepTreeCapsules( a_rCenter, a_fRadius, a_rDirection, a_rfDistance, a_rNormal );
+	if ( a_piTreeLocator != TNULL )
+		*a_piTreeLocator = iTreeLocator;
+	return bHit || iTreeLocator >= 0;
+}
+
+TINT ATerrainCollision_PSP::SweepTreeCapsules( const TVector4& a_rCenter, TFLOAT a_fRadius, const TVector4& a_rDirection,
+                                               TFLOAT& a_rfDistance, TVector4& a_rNormal ) const
+{
+	if ( m_uiTreeCapsules == 0 || a_rfDistance <= 0.0f )
+		return -1;
+
+	const TVector4 vEnd = a_rCenter + a_rDirection * a_rfDistance;
+	Bounds oSweep{ a_rCenter.AsVector3(), a_rCenter.AsVector3() };
+	oSweep.Include( vEnd.AsVector3() );
+	static constexpr TFLOAT fEpsilon = 0.001f;
+	const TFLOAT fSearchRadius = a_fRadius + m_fMaxTreeRadius + fEpsilon;
+	const TFLOAT fMinX = oSweep.vMin.x - fSearchRadius;
+	const TFLOAT fMaxX = oSweep.vMax.x + fSearchRadius;
+
+	// The catalog is shared by all VIS rows and sorted by the TMDL locator's X coordinate.
+	TUINT uiFirst = 0;
+	TUINT uiLast = m_uiTreeCapsules;
+	while ( uiFirst < uiLast )
+	{
+		const TUINT uiMid = uiFirst + ( uiLast - uiFirst ) / 2;
+		if ( m_pTreeCapsules[ uiMid ].fX < fMinX )
+			uiFirst = uiMid + 1;
+		else
+			uiLast = uiMid;
+	}
+
+	TINT iLocator = -1;
+	for ( TUINT i = uiFirst; i < m_uiTreeCapsules && m_pTreeCapsules[ i ].fX <= fMaxX; i++ )
+	{
+		const TreeCapsule& rCapsule = m_pTreeCapsules[ i ];
+		const TFLOAT fRadius = rCapsule.fRadius + a_fRadius + fEpsilon;
+		if ( rCapsule.fX + fRadius < oSweep.vMin.x || rCapsule.fX - fRadius > oSweep.vMax.x ||
+		     rCapsule.fZ + fRadius < oSweep.vMin.z || rCapsule.fZ - fRadius > oSweep.vMax.z ||
+		     rCapsule.fY + fRadius < oSweep.vMin.y || rCapsule.fY - rCapsule.fLength - fRadius > oSweep.vMax.y )
+			continue;
+		const TVector4 vBase( rCapsule.fX, rCapsule.fY, rCapsule.fZ, 1.0f );
+		TFLOAT fDistance = a_rfDistance;
+		TVector4 vNormal;
+		if ( !TMath::SweptSphereVsCapsule( a_rCenter, a_fRadius, a_rDirection, vBase, rCapsule.fRadius, TVector4::VEC_NEGY,
+		                                 rCapsule.fLength, fDistance, vNormal, fEpsilon ) || !( fDistance < a_rfDistance ) )
+			continue;
+		// ACollisionObjectSimple does not push a sphere down into the ground.
+		if ( vNormal.y > 0.0f )
+			vNormal.y = 0.0f;
+		if ( !( TVector4::DotProduct3( vNormal, a_rDirection ) < -0.0001f ) )
+			continue;
+		vNormal.Normalise();
+		a_rNormal.Set( vNormal.x, vNormal.y, vNormal.z, 0.0f );
+		a_rfDistance = TMath::Max( 0.0f, fDistance );
+		iLocator = rCapsule.iLocator;
+		if ( a_rfDistance == 0.0f )
+			break;
+	}
+	return iLocator;
 }
 
 ATerrainCollision_PSP::GroundedMove ATerrainCollision_PSP::MoveGrounded( const TVector4& a_rPosition, const TVector4& a_rFacing,
-                                                                        TFLOAT a_fDistance, TFLOAT a_fRadius, TVector4& a_rTarget ) const
+	                                                                        TFLOAT a_fDistance, TFLOAT a_fRadius, TVector4& a_rTarget, TINT& a_riTreeLocator ) const
 {
 	a_rTarget = a_rPosition;
+	a_riTreeLocator = -1;
 	TVector4 vDirection = a_rFacing;
 	TFLOAT fRemaining = a_fDistance;
 	GroundedMove eMove = GROUNDED_ADVANCED;
@@ -511,8 +620,12 @@ ATerrainCollision_PSP::GroundedMove ATerrainCollision_PSP::MoveGrounded( const T
 		const TVector4 vUpper( vLower.x, vLower.y - a_fRadius * 1.8f, vLower.z, 1.0f );
 		TFLOAT fTravel = fRemaining;
 		TVector4 vNormal;
-		const TBOOL bLower = CollideSweptSphere( vLower, a_fRadius, vDirection, fTravel, vNormal, TFALSE );
-		const TBOOL bUpper = CollideSweptSphere( vUpper, a_fRadius, vDirection, fTravel, vNormal, TFALSE );
+		TINT iLowerTree, iUpperTree;
+		const TBOOL bLower = CollideSweptSphere( vLower, a_fRadius, vDirection, fTravel, vNormal, TFALSE, &iLowerTree );
+		const TBOOL bUpper = CollideSweptSphere( vUpper, a_fRadius, vDirection, fTravel, vNormal, TFALSE, &iUpperTree );
+		const TINT iTree = bUpper ? iUpperTree : iLowerTree;
+		if ( iTree >= 0 )
+			a_riTreeLocator = iTree;
 		a_rTarget.x += vDirection.x * fTravel;
 		a_rTarget.z += vDirection.z * fTravel;
 		if ( fTravel > 0.0001f && eMove == GROUNDED_CONTACT )

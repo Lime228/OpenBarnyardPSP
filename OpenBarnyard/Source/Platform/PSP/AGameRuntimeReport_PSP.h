@@ -145,6 +145,9 @@ struct AGameRuntimeReport_PSP
 	TUINT uiSimPlayerMotionMask;
 	TUINT uiSimTerrainContacts;
 	TUINT uiSimTerrainSlides;
+	TUINT uiSimTreeCapsules;
+	TUINT uiSimTreeContacts;
+	TINT iSimTreeLastLocator;
 	TUINT uiSimTerrainCollisionMask;
 	TUINT uiSimCollisionResidentPacks;
 	TUINT uiSimCollisionResidentBytes;

@@ -248,6 +248,9 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	rReport.uiSimPlayerMotionMask = 0;
 	rReport.uiSimTerrainContacts = 0;
 	rReport.uiSimTerrainSlides = 0;
+	rReport.uiSimTreeCapsules = m_TerrainCollision.GetTreeCapsuleCount();
+	rReport.uiSimTreeContacts = 0;
+	rReport.iSimTreeLastLocator = -1;
 	rReport.uiSimTerrainCollisionMask = m_TerrainCollision.GetActivePackMask();
 	rReport.uiSimCollisionResidentPacks = m_TerrainCollision.GetPackCount();
 	rReport.uiSimCollisionResidentBytes = TUINT( m_TerrainCollision.GetResidentBytes() );
@@ -272,6 +275,7 @@ void ASimState_PSP::OnRemoval()
 	m_Miles.Unload();
 	m_Player.Unload();
 	m_TerrainCollision.Unload();
+	AGetGameRuntimeReport_PSP().uiSimTreeCapsules = 0;
 	AUnloadSimWorld_PSP();
 	BaseClass::OnRemoval();
 }
@@ -314,6 +318,8 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	rReport.uiSimPlayerMotionMask |= 1U << rReport.uiSimPlayerMotion;
 	rReport.uiSimTerrainContacts = m_Player.GetTerrainContactCount();
 	rReport.uiSimTerrainSlides = m_Player.GetTerrainSlideCount();
+	rReport.uiSimTreeContacts = m_Player.GetTreeContactCount();
+	rReport.iSimTreeLastLocator = m_Player.GetLastTreeLocator();
 	rReport.uiSimCollisionResidentPacks = m_TerrainCollision.GetPackCount();
 	rReport.uiSimCollisionResidentBytes = TUINT( m_TerrainCollision.GetResidentBytes() );
 	rReport.uiSimCollisionPeakBytes = TMath::Max( rReport.uiSimCollisionPeakBytes, rReport.uiSimCollisionResidentBytes );

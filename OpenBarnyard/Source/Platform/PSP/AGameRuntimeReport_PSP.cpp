@@ -91,7 +91,7 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.uiControllerNonZeroButtonSamples = rController.GetNonZeroButtonSamples_PSP();
 	}
 
-	static TCHAR s_aReportBuffer_PSP[ 5248 ];
+	static TCHAR s_aReportBuffer_PSP[ 5376 ];
 	TCHAR szActorDraws[ AGameRuntimeReport_PSP::MAX_OPENING_SHOTS * 11 + 1 ];
 	TCHAR szContinuationDraws[ sizeof( szActorDraws ) ];
 	TSIZE uiActorOffset = 0;
@@ -264,6 +264,9 @@ void AWriteGameRuntimeReport_PSP()
 		"sim_player_motion_mask=%u\n"
 		"sim_terrain_contacts=%u\n"
 		"sim_terrain_slides=%u\n"
+		"sim_tree_capsules=%u\n"
+		"sim_tree_contacts=%u\n"
+		"sim_tree_last_locator=%d\n"
 		"sim_terrain_collision_mask=%02x\n"
 		"sim_collision_resident_packs=%u\n"
 		"sim_collision_resident_bytes=%u\n"
@@ -470,6 +473,9 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.uiSimPlayerMotionMask,
 		s_GameRuntimeReport_PSP.uiSimTerrainContacts,
 		s_GameRuntimeReport_PSP.uiSimTerrainSlides,
+		s_GameRuntimeReport_PSP.uiSimTreeCapsules,
+		s_GameRuntimeReport_PSP.uiSimTreeContacts,
+		s_GameRuntimeReport_PSP.iSimTreeLastLocator,
 		s_GameRuntimeReport_PSP.uiSimTerrainCollisionMask,
 		s_GameRuntimeReport_PSP.uiSimCollisionResidentPacks,
 		s_GameRuntimeReport_PSP.uiSimCollisionResidentBytes,

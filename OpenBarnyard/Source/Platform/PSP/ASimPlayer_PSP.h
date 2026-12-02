@@ -23,6 +23,8 @@ public:
 	TUINT GetMotion() const { return m_eMotion; }
 	TUINT GetTerrainContactCount() const { return m_uiTerrainContacts; }
 	TUINT GetTerrainSlideCount() const { return m_uiTerrainSlides; }
+	TUINT GetTreeContactCount() const { return m_uiTreeContacts; }
+	TINT GetLastTreeLocator() const { return m_iLastTreeLocator; }
 	TBOOL HasSteering() const { return m_bHasSteering; }
 	TBOOL HasLighting() const { return m_Model.HasLighting(); }
 
@@ -67,6 +69,8 @@ private:
 	TFLOAT m_fMeasuredSpeed = 0.0f;
 	TUINT m_uiTerrainContacts = 0;
 	TUINT m_uiTerrainSlides = 0;
+	TUINT m_uiTreeContacts = 0;
+	TINT m_iLastTreeLocator = -1;
 	TFLOAT m_fAnimationTime = 0.0f;
 	Motion m_eMotion = MOTION_IDLE;
 	TBOOL m_bHasSteering = TFALSE;
