@@ -887,17 +887,23 @@ python Ports/PSP/Tools/inventory_retail_interactions.py --tmdl <TMDL.exe> Game/B
 The PSP world now accepts the original Interact input within the retail
 2.5 m target radius around Miles. It stops player movement and shows the
 ten localized dialogue lines in the original speech dialog. The first
-line plays QuestVO 846. Interact or OK advances the lines. The camera,
-actor staging, instruction screens and quest completion still need their
-original activities.
+line plays QuestVO 846. Interact or OK advances the lines. The scene uses
+`ql_a1t01_conv_miles` and the original `ConvPoint_01` rig. Its speaker
+bones position the player and Miles and select the authored shots as they
+speak. It restores the roaming camera and both actor transforms at the
+end. Actor animations, transitions, instruction screens and quest
+completion still need their original activities.
 
 ```powershell
-python Ports/PSP/Tools/package_retail_miles_welcome.py Game/BarnyardPC/Workspace/EnvMain/interactions.json Game/BarnyardPC/Workspace/AudioBanks/Encoded Game/BarnyardPC/Workspace/EnvMain/MilesWelcome
+python Ports/PSP/Tools/package_retail_miles_welcome.py --tmdl <TMDL.exe> --install Game/BarnyardPC/Install --locators Game/BarnyardPC/Workspace/EnvMain/envmain-locators.json Game/BarnyardPC/Workspace/EnvMain/interactions.json Game/BarnyardPC/Workspace/AudioBanks/Encoded Game/BarnyardPC/Workspace/EnvMain/MilesWelcome
 ```
 
 `StageOriginalGame.ps1 -MainGameAnimals` picks up the dialogue catalog and
 voice from that workspace. Use `sim_miles_welcome_line` to identify the
-active line in the runtime log.
+active line in the runtime log. The reported camera and actor coordinates
+follow the staged scene. Earlier dialogue catalogs still open in the
+roaming camera. The staging pack requires a TMDL build that exports static
+rig bones through `-psp-animation-info`.
 
 ### EnvMain character shadows, quest marker and fog
 
