@@ -418,6 +418,39 @@ links each mesh to its texture and records all conversion failures and sizes.
 The SS01 run converted 19 models and 20 distinct textures to 2,576,344 bytes
 of PMES, PSKL and PTEX. These output files stay in the ignored workspace.
 
+Use the batch entry point to prepare the remaining sequence models in one pass.
+
+```powershell
+python Ports/PSP/Tools/package_retail_sequence_batch.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/SequenceBatch
+```
+
+The batch finds every installed TSO and pairs it with the original same-stem
+descriptor and model-type library. It converts packed or standalone model
+geometry and follows the original material-library declaration order. The
+standalone fallback reads the named retail TRB and TTL files. The batch report
+`sequence-batch.json` lists TSO files with incomplete declarations and points
+to each sequence's model report. Model records include source files, missing
+texture references and skeleton-only tracks. These packages are prepared offline
+for integration with the original sequence states.
+
+The installed data contains 34 TSO files. The batch converted 200 model
+entries across the 29 complete sets. It identified seven control models
+without render geometry, three model entries with unresolved texture
+bindings, and one model with an unresolved material in its source mesh.
+Five standalone TSO files lack matching declarations. Their original
+track counts are included in the report.
+
+Export the original sky, fog and lighting profile bindings for all weather
+and day phases into the local EnvMain workspace.
+
+```powershell
+python Ports/PSP/Tools/package_retail_opening_sky.py --tmdl <TMDL.exe> --all-weather-profiles Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/Weather
+```
+
+`weather_profiles.json` contains 30 bindings from the original TimeFX table.
+It preserves the references shared by multiple weather types and uses the
+normal afternoon sun direction for character lighting as the original does.
+
 Host-tool dumps and converted PSP files belong in the ignored workspace:
 
 ```text

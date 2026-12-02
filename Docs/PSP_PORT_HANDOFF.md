@@ -72,7 +72,7 @@ Current estimates:
 | --- | ---: | --- |
 | PSP toolchain, CI and packaging | 90% | Premake, branded PBP, host tools, PSPDEV build and artifacts work; hardware release packaging remains |
 | Original startup plus main-menu milestone | 99% | Legal screens, original startup movies, main menu, Audio and Controls options, original UI cues and menu music, camera, complete initial terrain VIS row, barn sign and all 640 instances run. Remaining environment ownership and hardware validation remain. |
-| Complete playable-game port | 42% | Original startup, frontend, SS01 and the story pause menu run. All 31 original gameplay terrain rows and their colliders are staged. The port supports grounded movement, camera wall checks and row changes, verified on routes from Barn through xroad to Forest and to barnnorth. Traversal across the other rows, dynamic colliders, quests, saves and most in-game audio still need work. |
+| Complete playable-game port | Approximately 45% | Original startup, frontend, SS01 and the story pause menu run. All 31 original EnvMain terrain rows and their colliders are staged. Grounded movement, camera wall checks and row changes have run on routes from Barn through xroad to Forest and to barnnorth. EnvMain also has the original trees and farm objects. Quest progression, most minigames and interiors, gameplay audio and saves remain. This is a rough estimate of playable systems and original content coverage. |
 
 ## Non-negotiable repository rules
 
@@ -1146,10 +1146,10 @@ weather-driven motion still needs its game state.
   measurement.
 - `ATerrainCollision_PSP` reads the six initial terrain colliders and
   resolves vertical rays, grounded player sweeps and camera obstruction
-  from terrain and original tree and bush capsules. Step-up, airborne
-  movement, dynamic colliders and the general `ACollisionModel_PSP` queries
-  remain. Tree canopy collision, bush hit effects and tree reactions also
-  need their gameplay systems.
+  from terrain, original tree and bush capsules, and the weather vane base.
+  Step-up, airborne movement, dynamic colliders and the general
+  `ACollisionModel_PSP` queries remain. Tree canopy collision, bush hit
+  effects and tree reactions also need their gameplay systems.
 - The PSP frontend plays its original resident UI cues and streamed music.
   Gameplay still needs the original cue, voice-over and multiplex playback paths.
 - The texture cache holds at most 16 unique GUI textures. The current menu fits;
@@ -1169,8 +1169,8 @@ weather-driven motion still needs its game state.
   that preserves its duplicated retail identifiers.
 - Rekord26 and Rekord18 are staged for the original chooser and its date
   labels. Bremen25 has no current PSP frontend consumer.
-- Save data, memory-stick UI, rooms, actors, player control, quests and streaming
-  are not connected.
+- Memory Stick saves, most rooms, full actor population, the remaining
+  player actions, and quest progression still need runtime integration.
 
 ## Retail data and repeatable staging
 
@@ -1291,16 +1291,18 @@ Runtime evidence:
 
 ## Next implementation order
 
-1. Route the original interaction, conversation, voice and completion events
-   for `Miles Welcome`. Reuse the quest locator, the original conversation
-   locator, and the shared activity table. Continue with the Tier 2 quests.
-2. Continue with dynamic object collision and per-instance visibility and
-   LOD. Connect farm object motion to the original weather state as it
-   becomes available.
-3. Connect gameplay audio, including the original `MUSIC_MISSION` preview
-   (`Data/Sound/FSB/Music.fsb/000018-00-0.padp`) in the in-game Audio dialog.
-4. Port saves and measure movie playback, gameplay frame time and memory on
-   physical PSP hardware.
+1. Prepare original assets in batches. Cover sequence models, cameras,
+   attachment and animation bindings, then interiors and minigame maps with
+   their terrain, collision and locators. Continue with original audio cue and
+   voice bindings, GUI resources, localization, and time-of-day data. Keep
+   unresolved references in each batch report for targeted follow-up.
+2. Connect the prepared assets to their original states. Start with `Miles
+   Welcome` and the shared activity table, then advance through the quest
+   tiers, original minigames, actor behaviour, dynamic collision, weather,
+   remaining frontend actions and Memory Stick saves.
+3. Keep the normal Premake build available while porting. Schedule PPSSPP
+   walkthroughs and physical PSP frame-time and memory checks after the
+   mechanical pass.
 
 ## Recent logical commit boundary
 
