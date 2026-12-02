@@ -239,6 +239,8 @@ void AWriteGameRuntimeReport_PSP()
 		"sim_terrain_meshes=%u\n"
 		"sim_terrain_textures=%u\n"
 		"sim_terrain_draws=%u\n"
+		"sim_farm_objects=%u\n"
+		"sim_farm_draws=%u\n"
 		"sim_sky_draws=%u\n"
 		"sim_trees_resident=%u\n"
 		"sim_trees_drawn=%u\n"
@@ -444,6 +446,8 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.uiSimTerrainMeshes,
 		s_GameRuntimeReport_PSP.uiSimTerrainTextures,
 		s_GameRuntimeReport_PSP.uiSimTerrainDraws,
+		s_GameRuntimeReport_PSP.uiSimFarmObjects,
+		s_GameRuntimeReport_PSP.uiSimFarmDraws,
 		s_GameRuntimeReport_PSP.uiSimSkyDraws,
 		s_GameRuntimeReport_PSP.uiSimTreesResident,
 		s_GameRuntimeReport_PSP.uiSimTreesDrawn,

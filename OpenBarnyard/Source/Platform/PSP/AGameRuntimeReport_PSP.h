@@ -120,6 +120,8 @@ struct AGameRuntimeReport_PSP
 	TUINT uiSimTerrainMeshes;
 	TUINT uiSimTerrainTextures;
 	TUINT uiSimTerrainDraws;
+	TUINT uiSimFarmObjects;
+	TUINT uiSimFarmDraws;
 	TUINT uiSimSkyDraws;
 	TUINT uiSimTreesResident;
 	TUINT uiSimTreesDrawn;

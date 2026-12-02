@@ -207,6 +207,7 @@ project "OpenBarnyardPSPGameSlice"
 		"../../OpenBarnyard/Source/Platform/PSP/ASoundManager_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ATerrainCollision_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ATreeManager_PSP.cpp",
+		"../../OpenBarnyard/Source/Platform/PSP/AWindmillHelper_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ADisplayModes_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/AMovieAudio_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/AMoviePlayer_PSP.cpp",

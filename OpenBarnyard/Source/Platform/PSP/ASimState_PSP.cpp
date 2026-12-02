@@ -4,6 +4,7 @@
 #include "ARenderer_PSP.h"
 #include "GameInterface/AFrontEndMainMenuState2.h"
 #include "GameInterface/AGameStateController.h"
+#include "Locale/ALocaleManager.h"
 
 #include <File/TFile.h>
 #include <Math/TMathInline.h>
@@ -232,6 +233,16 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 		m_Player.Unload();
 		return TFALSE;
 	}
+	const auto eLanguage = ALocaleManager::Interface()->GetLanguage();
+	if ( !m_WindmillHelper.Load( eLanguage == ALocaleManager::Lang_English || eLanguage == ALocaleManager::Lang_EnglishUK ) )
+	{
+		ASetGameRuntimeFailedPath_PSP( m_WindmillHelper.GetFailedPath() );
+		AUnloadSimWorld_PSP();
+		m_Shadows.Unload();
+		m_Miles.Unload();
+		m_Player.Unload();
+		return TFALSE;
+	}
 	rReport.bSimPlayerSteering = m_Player.HasSteering();
 	rReport.bSimMilesLoaded = m_Miles.IsLoaded();
 	rReport.bSimPlayerLighting = m_Player.HasLighting();
@@ -239,6 +250,8 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	rReport.vSimMilesPosition = m_Miles.GetPosition();
 	rReport.uiSimMilesDraws = rReport.uiSimMilesPoseUpdates = 0;
 	rReport.uiSimShadowDraws = rReport.uiSimMarkerDraws = 0;
+	rReport.uiSimFarmObjects = m_WindmillHelper.GetObjectCount();
+	rReport.uiSimFarmDraws = 0;
 	rReport.bSimFogActive = TFALSE;
 	rReport.uiSimFrames = 0;
 	rReport.uiSimUpdates = 0;
@@ -271,11 +284,14 @@ void ASimState_PSP::OnActivate()
 
 void ASimState_PSP::OnRemoval()
 {
+	m_WindmillHelper.Unload();
 	m_Shadows.Unload();
 	m_Miles.Unload();
 	m_Player.Unload();
 	m_TerrainCollision.Unload();
-	AGetGameRuntimeReport_PSP().uiSimTreeCapsules = 0;
+	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
+	rReport.uiSimTreeCapsules = 0;
+	rReport.uiSimFarmObjects = rReport.uiSimFarmDraws = 0;
 	AUnloadSimWorld_PSP();
 	BaseClass::OnRemoval();
 }
@@ -305,6 +321,7 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 		if ( UpdateTerrainRow( vCamera ) )
 			UpdateCamera( rPosition, 0.0f, TTRUE );
 	}
+	m_WindmillHelper.Update( m_Camera, a_fDeltaTime );
 	m_Shadows.Update( m_PlayerShadow, rPosition, m_Player.GetFacing(), m_TerrainCollision );
 	if ( m_Miles.IsNearby() )
 		m_Shadows.Update( m_MilesShadow, m_Miles.GetPosition(), m_Miles.GetFacing(), m_TerrainCollision );
@@ -333,6 +350,7 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	TRenderInterface_PSP& rRenderer = AGetRenderInterface_PSP();
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	ARenderSimWorld_PSP( m_Camera, a_fDeltaTime );
+	rReport.uiSimFarmDraws = m_WindmillHelper.Render( rRenderer, m_Camera );
 	rReport.uiSimShadowDraws = m_Shadows.Render( m_PlayerShadow, rRenderer, m_Camera );
 	if ( m_Miles.IsNearby() && m_Shadows.Render( m_MilesShadow, rRenderer, m_Camera ) )
 		rReport.uiSimShadowDraws++;

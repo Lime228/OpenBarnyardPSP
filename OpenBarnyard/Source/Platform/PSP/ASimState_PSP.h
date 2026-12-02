@@ -5,6 +5,7 @@
 #include "ASimAnimal_PSP.h"
 #include "ASimPlayer_PSP.h"
 #include "ATerrainCollision_PSP.h"
+#include "AWindmillHelper_PSP.h"
 
 class ASimState_PSP : public AGameState
 {
@@ -37,6 +38,7 @@ private:
 	ASimPlayer_PSP m_Player;
 	ASimAnimal_PSP m_Miles;
 	AShadowManager_PSP m_Shadows;
+	AWindmillHelper_PSP m_WindmillHelper;
 	AShadowManager_PSP::Shadow m_PlayerShadow;
 	AShadowManager_PSP::Shadow m_MilesShadow;
 	ATerrainCollision_PSP m_TerrainCollision;
