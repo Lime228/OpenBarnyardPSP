@@ -440,6 +440,20 @@ bindings, and one model with an unresolved material in its source mesh.
 Five standalone TSO files lack matching declarations. Their original
 track counts are included in the report.
 
+Export cameras and actor clip bindings for the whole TSO set.
+
+```powershell
+python Ports/PSP/Tools/package_retail_sequence_bindings.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/SequenceBatch Game/BarnyardPC/Workspace/Models/Animations/model_animations.json Game/BarnyardPC/Workspace/SequenceBindings
+```
+
+The batch resolves actor IDs through the original `ASSeqActorData` table.
+It exports 142 camera clips across 34 scripts and links 684 actor animation
+events to local PANM files. The reports retain original camera commands,
+target-bone names, attachment, visibility and master cues, and the 11
+unresolved actor events. The PCAM preview uses the animated camera bone.
+Target tracking, terrain changes and event timing remain part of the future
+sequence runtime.
+
 Export the original sky, fog and lighting profile bindings for all weather
 and day phases into the local EnvMain workspace.
 

@@ -884,6 +884,21 @@ contains `Data/Sound/FSB/QuestVO.fsb/000846-00-0.padp`.
 python Ports/PSP/Tools/inventory_retail_interactions.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/interactions.json
 ```
 
+The PSP world now accepts the original Interact input within the retail
+2.5 m target radius around Miles. It stops player movement and shows the
+ten localized dialogue lines in the original speech dialog. The first
+line plays QuestVO 846. Interact or OK advances the lines. The camera,
+actor staging, instruction screens and quest completion still need their
+original activities.
+
+```powershell
+python Ports/PSP/Tools/package_retail_miles_welcome.py Game/BarnyardPC/Workspace/EnvMain/interactions.json Game/BarnyardPC/Workspace/AudioBanks/Encoded Game/BarnyardPC/Workspace/EnvMain/MilesWelcome
+```
+
+`StageOriginalGame.ps1 -MainGameAnimals` picks up the dialogue catalog and
+voice from that workspace. Use `sim_miles_welcome_line` to identify the
+active line in the runtime log.
+
 ### EnvMain character shadows, quest marker and fog
 
 The shadow baker follows the `shadow` emitter in `pbarnyard.trb`. It exports
