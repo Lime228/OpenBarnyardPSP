@@ -21,6 +21,7 @@ param(
     [switch] $CheckMainGameSkinMaps,
     [switch] $CheckMainGameTrees,
     [switch] $CheckMainGameTreeFade,
+    [switch] $CheckMainGameTreeCollision,
     [switch] $CheckMainGameCollision,
     [switch] $CheckMainGameCamera,
     [switch] $CheckMainGameRegions,
@@ -97,6 +98,10 @@ if ($CheckMainGameTrees -and (-not $CheckMainGameScene -or
 }
 if ($CheckMainGameTreeFade -and -not $CheckMainGameTrees) {
     throw 'Use -CheckMainGameTreeFade with -CheckMainGameTrees.'
+}
+if ($CheckMainGameTreeCollision -and (-not $CheckMainGameTrees -or
+    -not (Test-Path -LiteralPath (Join-Path $runtimePath 'Data\Terrain\EnvMain\Trees\tree-collision.pstc') -PathType Leaf))) {
+    throw 'The tree collision check needs -CheckMainGameTrees and the staged tree collision catalog.'
 }
 if ($CheckMainGameCollision -and -not $CheckMainGameScene) {
     throw 'Use -CheckMainGameCollision with -CheckMainGameScene.'
@@ -337,12 +342,22 @@ function Test-MainGameCamera([hashtable] $Wall) {
     "The original wall shortened the camera orbit to {0:F2} m. The camera returned to {1:F2} m in the open yard." -f $distance, $openDistance
 }
 
+function Send-SimTowards([hashtable] $Status, [double] $DX, [double] $DZ, [int] $HoldMilliseconds) {
+    $position = Convert-SimPosition $Status.sim_player_position
+    $camera = Convert-SimPosition $Status.sim_camera_position
+    $fx = $position[0] - $camera[0]
+    $fz = $position[2] - $camera[2]
+    $length = [Math]::Sqrt(($fx * $fx + $fz * $fz) * ($DX * $DX + $DZ * $DZ))
+    $x = [Math]::Min(1.0, [Math]::Max(-1.0, ($DX * $fz - $DZ * $fx) / $length))
+    $y = [Math]::Min(1.0, [Math]::Max(-1.0, ($DX * $fx + $DZ * $fz) / $length))
+    Send-SimAnalog $Status AnalogVector $HoldMilliseconds $x $y
+}
+
 function Move-SimTowards([hashtable] $Before, [double] $TargetX, [double] $TargetZ, [string] $TargetRow = '') {
     $status = $Before
     for ($press = 0; $press -lt 18; $press++) {
         if ($TargetRow -and $status.sim_terrain_row -ceq $TargetRow) { return $status }
         $position = Convert-SimPosition $status.sim_player_position
-        $camera = Convert-SimPosition $status.sim_camera_position
         $dx = $TargetX - $position[0]
         $dz = $TargetZ - $position[2]
         $distance = [Math]::Sqrt($dx * $dx + $dz * $dz)
@@ -350,19 +365,52 @@ function Move-SimTowards([hashtable] $Before, [double] $TargetX, [double] $Targe
             if (-not $TargetRow) { return $status }
             break
         }
-        $fx = $position[0] - $camera[0]
-        $fz = $position[2] - $camera[2]
-        $length = [Math]::Sqrt($fx * $fx + $fz * $fz)
-        $denom = $length * $distance
-        $x = [Math]::Min(1.0, [Math]::Max(-1.0, ($dx * $fz - $dz * $fx) / $denom))
-        $y = [Math]::Min(1.0, [Math]::Max(-1.0, ($dx * $fx + $dz * $fz) / $denom))
         $hold = [int][Math]::Min(4500.0, [Math]::Max(500.0, 950.0 * $distance))
-        $status = Send-SimAnalog $status AnalogVector $hold $x $y
+        $status = Send-SimTowards $status $dx $dz $hold
         if ($status.sim_terrain_swap_failures -ne '0') { throw "The terrain row swap failed. See $gameLog" }
     }
     if ($TargetRow -and $status.sim_terrain_row -ceq $TargetRow) { return $status }
     $destination = if ($TargetRow) { $TargetRow } else { "($TargetX, $TargetZ)" }
     throw "Expected to reach $destination. Current row $($status.sim_terrain_row) at ($($status.sim_player_position)). See $gameLog"
+}
+
+function Test-MainGameTreeCollision([hashtable] $Scene) {
+    if ($Scene.sim_tree_capsules -ne '524' -or $Scene.sim_terrain_row -cne 'Barn') {
+        throw "Expected 524 original tree and bush capsules in Barn. See $gameLog"
+    }
+
+    # Retail EnvMain locator 459, tree02, at the west side of the Barn yard.
+    $treeX = 13.733
+    $treeZ = -27.058
+    $approach = Move-SimTowards $Scene $treeX -31.5
+    $blocked = $approach
+    for ($press = 0; $press -lt 5 -and $blocked.sim_tree_contacts -eq $approach.sim_tree_contacts; $press++) {
+        $start = Convert-SimPosition $blocked.sim_player_position
+        $blocked = Send-SimTowards $blocked ($treeX - $start[0]) ($treeZ - $start[2]) 2300
+    }
+    $before = Convert-SimPosition $blocked.sim_player_position
+    $dx = $treeX - $before[0]
+    $dz = $treeZ - $before[2]
+    $distance = [Math]::Sqrt($dx * $dx + $dz * $dz)
+    if ([int]$blocked.sim_tree_contacts -le [int]$approach.sim_tree_contacts -or $blocked.sim_tree_last_locator -ne '459' -or
+        $distance -lt 1.45 -or $distance -gt 2.0 -or $before[2] -ge $treeZ) {
+        throw "Expected original Barn tree 459 to stop the player. Observed ($($blocked.sim_player_position)), contacts $($blocked.sim_tree_contacts), locator $($blocked.sim_tree_last_locator). See $gameLog"
+    }
+    $pressed = Send-SimTowards $blocked $dx $dz 1300
+    $after = Convert-SimPosition $pressed.sim_player_position
+    $moveX = $after[0] - $before[0]
+    $moveZ = $after[2] - $before[2]
+    if ([int]$pressed.sim_tree_contacts -le [int]$blocked.sim_tree_contacts -or [Math]::Sqrt($moveX * $moveX + $moveZ * $moveZ) -gt 0.3) {
+        throw "The player did not stay outside tree 459 under continued input. See $gameLog"
+    }
+    if ($Capture) { Send-Key Screenshot }
+    $clearSide = Move-SimTowards $pressed 16.8 -29.8
+    $clearEnd = Move-SimTowards $clearSide 16.8 -24.0
+    if ((Convert-SimPosition $clearEnd.sim_player_position)[2] -le $treeZ + 2.0) {
+        throw "The player could not pass the north side of tree 459. See $gameLog"
+    }
+    if ($Capture) { Send-Key Screenshot }
+    "Original Barn tree 459 stopped the player {0:F2} m from its axis. Cleared the same trunk at ({1})." -f $distance, $clearEnd.sim_player_position
 }
 
 function Test-MainGameRegions([hashtable] $Scene) {
@@ -805,6 +853,7 @@ try {
                     if ($Capture) { Send-Key Screenshot }
                     "Rendered $($scene.sim_frames) EnvMain frames with $($scene.sim_terrain_draws) terrain draws and two gameplay player meshes."
                     if ($CheckMainGameTrees) { Test-MainGameTrees $scene 413 }
+                    if ($CheckMainGameTreeCollision) { Test-MainGameTreeCollision $scene }
                     if ($CheckMainGameMovement) { Test-MainGameMovement $scene }
                     if ($CheckMainGameCollision) { Test-MainGameCollision (Read-GameLog) }
                     if ($CheckMainGameRegions) { Test-MainGameRegions (Read-GameLog) }
@@ -831,6 +880,9 @@ try {
             $exitButton = 'Cancel'
         }
         $main = Wait-Menu 'frontend-new-game-return' 0 @{} 90
+        if ($CheckMainGameTreeCollision -and $main.sim_tree_capsules -ne '0') {
+            throw "Tree collision capsules remained resident after returning to the menu. See $gameLog"
+        }
         if ($RequireOpeningActors -and $main.ContainsKey('animation_live_vertices') -and
             ($main.animation_live_vertices -ne '0' -or $main.animation_sample_bytes -ne '0')) {
             throw "Animation resources remained resident after returning to the menu. See $gameLog"
