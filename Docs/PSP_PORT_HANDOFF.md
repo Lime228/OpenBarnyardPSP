@@ -1108,11 +1108,18 @@ python Ports/PSP/Tools/package_retail_main_game_farm_objects.py --tmdl <TMDL.exe
 
 The packer uses `envmain-locators.json` and `Sky/sky.json` from the existing
 EnvMain conversions and writes the `FarmObjects` directory. The resulting
-10 meshes, 8 shared textures and catalog occupy 648,036 bytes. Run
+10 meshes, 8 shared textures and catalog occupy 648,036 bytes. The same
+conversion writes 172 bytes of collision data for the vane base. Run
 `StageOriginalGame.ps1 -MainGameScene` with the usual EnvMain workspace to
-include them. The runtime exposes `sim_farm_objects` and `sim_farm_draws`.
-The original weather-driven motion and weather-vane base collision still
-need their gameplay systems.
+include them. The runtime reports `sim_farm_objects`, `sim_farm_draws`
+and `sim_farm_collision_triangles`.
+
+The base at `wvane_01` uses the retail model's root-level collision mesh,
+with eight vertices and ten triangles in the `default` group. The packer
+places it in the same coordinate system as the terrain colliders and
+preserves the index order. The player and camera sweeps query it alongside
+the terrain and trees. It stays resident across VIS rows. The original
+weather-driven motion still needs its game state.
 
 ## Known limitations
 
@@ -1288,8 +1295,8 @@ Runtime evidence:
    for `Miles Welcome`. Reuse the quest locator, the original conversation
    locator, and the shared activity table. Continue with the Tier 2 quests.
 2. Continue with dynamic object collision and per-instance visibility and
-   LOD. Restore the weather-vane base collider and connect farm object
-   motion to the original weather state as those systems become available.
+   LOD. Connect farm object motion to the original weather state as it
+   becomes available.
 3. Connect gameplay audio, including the original `MUSIC_MISSION` preview
    (`Data/Sound/FSB/Music.fsb/000018-00-0.padp`) in the in-game Audio dialog.
 4. Port saves and measure movie playback, gameplay frame time and memory on
