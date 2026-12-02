@@ -15,6 +15,11 @@ from inventory_retail_sequence import retail_file
 from read_retail_trb import read_sections
 
 
+# Order in AWeatherManager and AGameTimeManager.
+WEATHER_TYPES = ("normal", "heatwave", "lightrain", "heavyrain", "rainbow", "lightningstorm")
+DAY_PHASES = ("dawn", "morning", "afternoon", "dusk", "night")
+
+
 def read_character_lighting(sections, follow, symbols, weather_section, weather_offset, fx) -> dict:
     # AGameTimeFXManager uses the normal afternoon direction in every weather phase.
     direction_section, direction_offset = follow(weather_section, weather_offset + 4 * 2)
@@ -41,12 +46,16 @@ def read_character_lighting(sections, follow, symbols, weather_section, weather_
             "diffuse": tuple(unit((bright - dark) * unit(intensity)) for bright, dark in zip(ambient, shadow))}
 
 
-def read_time_fx(source: Path, symbols: dict, phase: int = 1, *, include_lighting: bool = False) -> dict:
+def read_time_fx(source: Path, symbols: dict, phase: int = 1, *, include_lighting: bool = False,
+                 weather_index: int = 0) -> dict:
+    if not 0 <= weather_index < len(WEATHER_TYPES) or not 0 <= phase < len(DAY_PHASES):
+        raise ValueError("invalid original weather type or day phase")
     sections, follow = read_sections(source)
 
     weather, = [symbol for symbol in symbols["symbols"] if symbol["name"] == "weathersettings"]
     # The first weather is normal. SS01 uses morning (1); LoadMainGameImpl uses dawn (0).
-    weather_section, weather_offset = follow(weather["stream"], weather["offset"])
+    normal_section, normal_offset = follow(weather["stream"], weather["offset"])
+    weather_section, weather_offset = follow(weather["stream"], weather["offset"] + 4 * weather_index)
     fx_section, fx_offset = follow(weather_section, weather_offset + 4 * phase)
     fx = sections[fx_section][fx_offset:fx_offset + 0x178]
     if len(fx) != 0x178:
@@ -71,8 +80,21 @@ def read_time_fx(source: Path, symbols: dict, phase: int = 1, *, include_lightin
                "texture_index": index, "rotation_speed": rotation_speed,
                "fog_start": fog_start, "fog_end": fog_end, "fog_colour": tuple(round(channel) for channel in fog_colour)}
     if include_lighting:
-        profile["character_lighting"] = read_character_lighting(sections, follow, symbols, weather_section, weather_offset, fx)
+        profile["character_lighting"] = read_character_lighting(sections, follow, symbols, normal_section, normal_offset, fx)
     return profile
+
+
+def package_weather_profiles(tool: Path, install: Path, output: Path) -> dict:
+    source = retail_file(install, "Data/GameTimeFXSettings.trb")
+    symbols = run_export(tool, "-psp-symbols", source, output / "timefx-symbols.json")
+    weather = {name: {phase: read_time_fx(source, symbols, phase_index, include_lighting=True, weather_index=weather_index)
+                      for phase_index, phase in enumerate(DAY_PHASES)}
+               for weather_index, name in enumerate(WEATHER_TYPES)}
+    report = {"version": 1, "source": source.relative_to(install).as_posix(), "weather": weather}
+    pending = output / "weather_profiles.json.tmp"
+    pending.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    pending.replace(output / "weather_profiles.json")
+    return report
 
 
 def bake_dome(matrix: list) -> dict:
@@ -141,10 +163,18 @@ def package(tool: Path, install: Path, output: Path, phase: int = 1) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tmdl", type=Path, required=True)
-    parser.add_argument("--phase", choices=("dawn", "morning"), required=True)
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--phase", choices=DAY_PHASES[:2])
+    modes.add_argument("--all-weather-profiles", action="store_true")
     parser.add_argument("install", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    result = package(args.tmdl.resolve(strict=True), args.install.resolve(strict=True), args.output.resolve(),
-                     phase=("dawn", "morning").index(args.phase))
-    print(f"Packaged the original {result['time_fx']} sky")
+    tool, install, output = args.tmdl.resolve(strict=True), args.install.resolve(strict=True), args.output.resolve()
+    if output.is_relative_to(install):
+        parser.error("output must be outside the retail installation")
+    if args.all_weather_profiles:
+        result = package_weather_profiles(tool, install, output)
+        print(f"Packaged {sum(len(phases) for phases in result['weather'].values())} original weather and day phase bindings")
+    else:
+        result = package(tool, install, output, phase=DAY_PHASES.index(args.phase))
+        print(f"Packaged the original {result['time_fx']} sky")
