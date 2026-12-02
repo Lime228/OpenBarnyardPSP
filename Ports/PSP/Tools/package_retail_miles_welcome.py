@@ -1,17 +1,49 @@
 #!/usr/bin/env python3
-"""Package the original Miles Welcome dialogue and its referenced QuestVO."""
+"""Package the original Miles Welcome dialogue, QuestVO and camera staging."""
 
 import argparse
 import json
+import math
 import shutil
 import struct
 import tempfile
 from pathlib import Path
 
 from convert_barnyard_skin import publish_outputs
+from convert_camera import multiply, quaternion_matrix, read_vector, transform_basis
+from convert_placed_terrain_cell import GLOBAL_LOCATOR_TRANSFORM
+from inventory_frontend_instances import load_locator_dump
+from inventory_retail_models import run_export
+from inventory_retail_sequence import retail_file
 
 
-def package(inventory: Path, encoded_audio: Path, output: Path) -> dict:
+STAGING_BONES = ("char_01", "char_02", "cam_c01_a01", "targ_c01_a01", "cam_c01_a02", "targ_c01_a02")
+
+
+def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Path) -> dict:
+    locators, _ = load_locator_dump(locator_source)
+    locator, = [entry for entry in locators if entry["name"].casefold() == "ql_a1t01_conv_miles"]
+    source = retail_file(install, "Data/Models/ConvPoint_01.trb")
+    rig = run_export(tool, "-psp-animation-info", source, scratch / "convpoint.json")
+    bones = {bone["name"].casefold(): bone for bone in rig["skeleton"]}
+    original = multiply(GLOBAL_LOCATOR_TRANSFORM, quaternion_matrix(locator["rotation"], locator["position"]))
+    # ASpeechSeqActivity takes -locator.up for the heading. SetYaw applies
+    # yaw - 90 degrees about Y followed by the rig's +90 degrees about X.
+    yaw = math.atan2(-original[1][0], -original[1][2]) - math.pi / 2.0
+    sine, cosine = math.sin(yaw), math.cos(yaw)
+    rotation = [[cosine, 0, -sine, 0], [0, 1, 0, 0], [sine, 0, cosine, 0], original[3]]
+    matrix = multiply(rotation, GLOBAL_LOCATOR_TRANSFORM)
+    positions = {}
+    for name in STAGING_BONES:
+        translation = read_vector(bones[name]["bind_matrix"][3], 4, name)
+        if translation[3] != 1.0:
+            raise ValueError(f"invalid original conversation rig bone {name}")
+        positions[name] = transform_basis(matrix, translation)[:3]
+    return {"locator": locator["name"], "rig": source.relative_to(install).as_posix(), "positions": positions}
+
+
+def package(inventory: Path, encoded_audio: Path, output: Path,
+            *, staging_sources: tuple[Path, Path, Path] | None = None) -> dict:
     data = json.loads(inventory.read_bytes())
     interaction, = [entry for entry in data["interactions"]
                     if "Miles Welcome Quest Not Given" in dict(entry["properties"]).get("requirements", ())]
@@ -21,7 +53,7 @@ def package(inventory: Path, encoded_audio: Path, output: Path) -> dict:
         if activity["type"] != "speech":
             continue
         props = dict(activity["properties"])
-        if props["category"] not in ("primary", "secondary") or props["wait"] != 1:
+        if props["category"] not in ("primary", "secondary") or props["wait"] != 1 or props.get("camera", 1) != 1:
             raise ValueError(f"unsupported original speech activity {index}")
         speech.append((props["message"], props.get("sfx", -1), int(props["category"] == "secondary")))
     if not speech or len(speech) > 16:
@@ -30,8 +62,11 @@ def package(inventory: Path, encoded_audio: Path, output: Path) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="miles-welcome-", dir=output) as name:
         scratch = Path(name)
-        payload = struct.pack("<4sII", b"PSMW", 1, len(speech))
+        staging = prepare_staging(*staging_sources, scratch) if staging_sources else None
+        payload = struct.pack("<4sII", b"PSMW", 2 if staging else 1, len(speech))
         payload += b"".join(struct.pack("<IiI", *entry) for entry in speech)
+        if staging:
+            payload += b"".join(struct.pack("<3f", *staging["positions"][bone]) for bone in STAGING_BONES)
         (scratch / "dialogue.psmw").write_bytes(payload)
         files = {"dialogue.psmw": len(payload)}
         for cue in sorted({cue for _, cue, _ in speech if cue >= 0}):
@@ -40,6 +75,8 @@ def package(inventory: Path, encoded_audio: Path, output: Path) -> dict:
             shutil.copyfile(source, scratch / filename)
             files[filename] = source.stat().st_size
         report = {"version": 1, "source_index": interaction["source_index"], "lines": len(speech), "files": files}
+        if staging:
+            report["staging"] = staging
         (scratch / "dialogue.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         publish_outputs([(scratch / filename, output / filename) for filename in [*files, "dialogue.json"]])
     return report
@@ -47,9 +84,16 @@ def package(inventory: Path, encoded_audio: Path, output: Path) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tmdl", type=Path)
+    parser.add_argument("--install", type=Path)
+    parser.add_argument("--locators", type=Path)
     parser.add_argument("inventory", type=Path)
     parser.add_argument("encoded_audio", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    report = package(args.inventory, args.encoded_audio, args.output)
+    staging_sources = (args.tmdl, args.install, args.locators)
+    if any(staging_sources) and not all(staging_sources):
+        parser.error("camera staging needs --tmdl, --install and --locators")
+    staging = tuple(path.resolve(strict=True) for path in staging_sources) if all(staging_sources) else None
+    report = package(args.inventory, args.encoded_audio, args.output, staging_sources=staging)
     print(f"Packaged {report['lines']} original Miles Welcome dialogue lines")
