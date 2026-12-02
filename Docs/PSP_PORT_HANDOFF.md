@@ -1067,6 +1067,32 @@ It recorded up to 14 fading trees per frame and peak render allocation of
 on the near trunk and open yard matched the previous build. The EBOOT,
 captures and transcript are in `Runtime/OriginalSceneryLightValidation`.
 
+### EnvMain tree and bush collision
+
+The tree packer reads the signed locator `flags2` and applies the simple
+capsule sizes used by the original `ATreeManager::CreateInstances`. The
+retail EnvMain pack contains 237 standard trunks, 54 small trunks and 233
+bushes with active collision. The other 462 placements retain their original
+disabled flag. The packer writes a single 12,588-byte `tree-collision.pstc`
+under `Terrain/EnvMain/Trees` for all 31 VIS rows.
+
+The PSP player and camera sweeps reuse `TMath::SweptSphereVsCapsule`.
+The runtime narrows each sweep to the nearby X range of the catalog, checks
+the capsule bounds and resolves the closest contact together with terrain.
+The map-wide catalog stays resident while VIS rows change. Earlier stages
+without this catalog still load. The catalog is released when leaving EnvMain.
+
+Run the tree walkthrough using `-CheckMainGameTrees -CheckMainGameTreeCollision`.
+The test holds movement into original Barn locator 459, follows a path around
+it and checks that the catalog is released on return to the menu. The report
+records `sim_tree_capsules`, `sim_tree_contacts` and `sim_tree_last_locator`.
+
+Build `3cd7ca1e` from
+[PSP run 46921661011](https://github.com/Lime228/OpenBarnyardPSP/actions/runs/46921661011)
+stopped the player 1.88 m from the tree axis in PPSSPP. Continued input
+moved the player 0.003 m. The player then passed the tree on its east side.
+The staged EBOOT and contact trace are in `Runtime/OriginalTreeCollisionValidation`.
+
 ## Known limitations
 
 - The complete initial terrain VIS row is loaded at its original LODs, together
@@ -1091,9 +1117,11 @@ captures and transcript are in `Runtime/OriginalSceneryLightValidation`.
   zero PCM underruns in PPSSPP. Physical PSP playback performance still needs
   measurement.
 - `ATerrainCollision_PSP` reads the six initial terrain colliders and
-  resolves vertical rays, grounded player sweeps and terrain obstruction
-  for the camera. Step-up, airborne movement, dynamic colliders and the
-  general `ACollisionModel_PSP` queries remain.
+  resolves vertical rays, grounded player sweeps and camera obstruction
+  from terrain and original tree and bush capsules. Step-up, airborne
+  movement, dynamic colliders and the general `ACollisionModel_PSP` queries
+  remain. Tree canopy collision, bush hit effects and tree reactions also
+  need their gameplay systems.
 - The PSP frontend plays its original resident UI cues and streamed music.
   Gameplay still needs the original cue, voice-over and multiplex playback paths.
 - The texture cache holds at most 16 unique GUI textures. The current menu fits;
@@ -1238,8 +1266,9 @@ Runtime evidence:
 1. Route the original interaction, conversation, voice and completion events
    for `Miles Welcome`. Reuse the quest locator, the original conversation
    locator, and the shared activity table. Continue with the Tier 2 quests.
-2. Restore gameplay-owned scenery, dynamic object collision and per-instance
-   visibility and LOD. Check the remaining EnvMain routes as systems are added.
+2. Restore the original scenery created by `AWindmillHelper::CreateFarmObjects`
+   at `wmill_01`, `wmill_02`, `wvane_01`, `wwheel` and `loc_barnsign`. Continue
+   with dynamic object collision and per-instance visibility and LOD.
 3. Connect gameplay audio, including the original `MUSIC_MISSION` preview
    (`Data/Sound/FSB/Music.fsb/000018-00-0.padp`) in the in-game Audio dialog.
 4. Port saves and measure movie playback, gameplay frame time and memory on
