@@ -1009,8 +1009,7 @@ occupy 1,126,878 bytes on disk, plus the row lists.
 The PSP loads the shared set once and replaces the active list along with
 the terrain row. It uses the original 30 m trunk LOD switch, 110 m range
 and 240-instance draw cap. The renderer sets the camera once for the tree
-batch. Foliage uses alpha cutouts. Tree collision and the original
-98–110 m fade remain open.
+batch. Foliage uses alpha cutouts. Tree collision remains open.
 
 The same batch applies the dawn shadow and ambient colours from
 `GameTimeFXSettings.trb` to the original RGB weights in terrain vertices.
@@ -1033,6 +1032,40 @@ and transcript are in `Runtime/OriginalWorldRenderValidation`. A host
 comparison of the Barn and Forest packs changed the RGB data of 388 and
 249 meshes respectively. Their texture and terrain index files matched
 the previous build exactly.
+
+### EnvMain prop lighting and tree fade
+
+The static instance baker uses the original TMD normals, locator rotations
+and dawn ambient and diffuse values. It writes the basic `ASkinShader`
+colour mix into the existing vertex RGB channels before the GU modulates
+the original material texture. All 31 EnvMain rows were rebuilt. A byte
+comparison found RGB changes in 1,589 draw batches for 2,817 distinct
+placements. Vertex positions, UVs, alpha, indices, textures, material
+tables and draw counts matched the previous packs.
+
+```powershell
+python Ports/PSP/Tools/package_retail_main_game_instances.py --tmdl <TMDL.exe> --all-visibility-rows Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain
+python Ports/PSP/Tools/package_retail_main_game_trees.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain
+```
+
+The tree pack now uses 20-byte textured vertices. It retains the previous
+geometry and UVs and saves 18,996 bytes of vertex data. The GU applies
+primitive opacity without allocating a second copy of the vertices.
+Trees fade with the original 98–110 m view-depth band and draw from far
+to near after the opaque trees. The alpha test reference follows the
+opacity to retain the original foliage cutout. [PSPSDK GU reference](https://pspdev.github.io/pspsdk/group__GU.html)
+
+The staged VIS runtime accepts `-CheckMainGameTrees -CheckMainGameTreeFade`
+in the existing gameplay smoke test. The report exposes the peak per-frame
+number of blended trees through `sim_tree_fades_peak`.
+
+Build `06a55a4c` from
+[PSP run 46420624421](https://github.com/Lime228/OpenBarnyardPSP/actions/runs/46420624421)
+passed the opening and the Barn → barnnorth → Barn walkthrough in PPSSPP.
+It recorded up to 14 fading trees per frame and peak render allocation of
+15,261,146 out of 16,777,216 bytes. In the initial camera, sampled pixels
+on the near trunk and open yard matched the previous build. The EBOOT,
+captures and transcript are in `Runtime/OriginalSceneryLightValidation`.
 
 ## Known limitations
 
@@ -1071,8 +1104,8 @@ the previous build exactly.
 - The original regrowth manager owns interactive flowers, props and tree
   fruit. The static instance export leaves its locators available for that
   manager. Its runtime objects and their state are pending.
-- EnvMain terrain lighting and fog use the dawn profile. The original
-  per-material lighting of separate static props still needs integration.
+- EnvMain terrain, static prop lighting and fog use the dawn profile.
+  Their progression through the original day cycle remains open.
 - The offline model animation batch resolves the retail model-to-library
   relation and has emitted 3,511 bounded PANM clips. Runtime state-to-clip
   mapping, overlay blending and particle animation still need to be integrated.
