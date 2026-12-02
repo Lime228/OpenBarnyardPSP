@@ -1093,6 +1093,27 @@ stopped the player 1.88 m from the tree axis in PPSSPP. Continued input
 moved the player 0.003 m. The player then passed the tree on its east side.
 The staged EBOOT and contact trace are in `Runtime/OriginalTreeCollisionValidation`.
 
+### EnvMain farm objects
+
+`AWindmillHelper_PSP` draws the two original windmill heads and their blades,
+the weather vane, water wheel and Barn sign. The PSP helper uses the original
+locator matrices, blade and pointer attachments, rotation axes and speeds.
+The windmills retain their 80–100 m fade and the sign swings in the English
+locales. This build uses the dawn lighting profile and the original starting
+wind heading.
+
+```powershell
+python Ports/PSP/Tools/package_retail_main_game_farm_objects.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain
+```
+
+The packer uses `envmain-locators.json` and `Sky/sky.json` from the existing
+EnvMain conversions and writes the `FarmObjects` directory. The resulting
+10 meshes, 8 shared textures and catalog occupy 648,036 bytes. Run
+`StageOriginalGame.ps1 -MainGameScene` with the usual EnvMain workspace to
+include them. The runtime exposes `sim_farm_objects` and `sim_farm_draws`.
+The original weather-driven motion and weather-vane base collision still
+need their gameplay systems.
+
 ## Known limitations
 
 - The complete initial terrain VIS row is loaded at its original LODs, together
@@ -1266,9 +1287,9 @@ Runtime evidence:
 1. Route the original interaction, conversation, voice and completion events
    for `Miles Welcome`. Reuse the quest locator, the original conversation
    locator, and the shared activity table. Continue with the Tier 2 quests.
-2. Restore the original scenery created by `AWindmillHelper::CreateFarmObjects`
-   at `wmill_01`, `wmill_02`, `wvane_01`, `wwheel` and `loc_barnsign`. Continue
-   with dynamic object collision and per-instance visibility and LOD.
+2. Continue with dynamic object collision and per-instance visibility and
+   LOD. Restore the weather-vane base collider and connect farm object
+   motion to the original weather state as those systems become available.
 3. Connect gameplay audio, including the original `MUSIC_MISSION` preview
    (`Data/Sound/FSB/Music.fsb/000018-00-0.padp`) in the in-game Audio dialog.
 4. Port saves and measure movie playback, gameplay frame time and memory on
