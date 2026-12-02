@@ -1,9 +1,11 @@
 #include "pch.h"
 #include "TPSPTerrainDump.h"
+#include "TPSPModelDump.h"
 
 #include "World/AWorld.h"
 
 #include <Plugins/PTRB.h>
+#include <Render/TSkeleton.h>
 #include <Render/TTMDBase.h>
 
 #include <cmath>
@@ -213,7 +215,14 @@ TBOOL ExportPSPTerrainCellDump(
 		if ( i + 1 != pCell->uiNumMeshes ) oOutput << ',';
 		oOutput << '\n';
 	}
-	oOutput << "  ]\n}\n";
+	oOutput << "  ]";
+	auto oSkeleton = oTRB.GetSymbols()->Find<TSkeleton>( oTRB.GetSections(), ( strPrefix + "Skeleton" ).c_str() );
+	if ( oSkeleton && oSkeleton.get()->GetBoneCount() > 0 && oSkeleton.get()->GetBoneCount() <= 64 )
+	{
+		oOutput << ",\n  \"skeleton\": ";
+		WritePSPModelSkeleton( oOutput, *oSkeleton.get() );
+	}
+	oOutput << "\n}\n";
 	std::ofstream oFile( a_pOutputPath, std::ios::out | std::ios::trunc );
 	if ( !oFile )
 		return TFALSE;

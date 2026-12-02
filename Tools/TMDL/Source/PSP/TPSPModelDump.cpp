@@ -71,6 +71,35 @@ static TBOOL ValidateSkeleton_PSP( TSkeleton& a_rSkeleton )
 	return TTRUE;
 }
 
+void WritePSPModelSkeleton( std::ostream& a_rOutput, TSkeleton& a_rSkeleton )
+{
+	a_rOutput << "[\n";
+	for ( TINT i = 0; i < a_rSkeleton.GetBoneCount(); i++ )
+	{
+		const TSkeletonBone* pBone = a_rSkeleton.GetBone( i );
+		const TQuaternion& rRotation = pBone->GetRotation();
+		const TVector3& rPosition = pBone->GetPosition();
+		a_rOutput << "    { \"name\": ";
+		WriteJSONString_PSP( a_rOutput, pBone->GetName(), pBone->GetNameLength() );
+		a_rOutput << ", \"parent\": ";
+		if ( pBone->GetParentBone() < 0 ) a_rOutput << "null";
+		else a_rOutput << pBone->GetParentBone();
+		a_rOutput << ", \"translation\": [" << rPosition.x << ", " << rPosition.y << ", " << rPosition.z
+		          << "], \"rotation\": [" << rRotation.x << ", " << rRotation.y << ", " << rRotation.z << ", " << rRotation.w
+		          << "], \"bind_matrix\": [";
+		for ( TINT basis = 0; basis < 4; basis++ )
+		{
+			if ( basis != 0 ) a_rOutput << ", ";
+			const TVector4& rBasis = pBone->GetTransform().AsBasisVector4( basis );
+			a_rOutput << "[" << rBasis.x << ", " << rBasis.y << ", " << rBasis.z << ", " << rBasis.w << "]";
+		}
+		a_rOutput << "] }";
+		if ( i + 1 != a_rSkeleton.GetBoneCount() ) a_rOutput << ',';
+		a_rOutput << '\n';
+	}
+	a_rOutput << "  ]";
+}
+
 static TBOOL RemapSubMesh_PSP(
     const TTMDWin::SubMesh& a_rSubMesh,
     const TTMDWin::SubMesh& a_rVertexUpload,
@@ -205,31 +234,9 @@ TBOOL ExportPSPModelDump( const TCHAR* a_pInputPath, const TCHAR* a_pOutputPath,
 	const TVector3& rOrigin = pLOD->m_RenderVolume.GetOrigin();
 	oOutput << "{\n  \"version\": 1,\n  \"lod_count\": " << oHeader.get()->m_iNumLODs
 	        << ",\n  \"render_sphere\": [" << rOrigin.x << ", " << rOrigin.y << ", " << rOrigin.z
-	        << ", " << pLOD->m_RenderVolume.GetRadius() << "],\n  \"skeleton\": [\n";
-	for ( TINT i = 0; i < oSkeleton.get()->GetBoneCount(); i++ )
-	{
-		const TSkeletonBone* pBone = oSkeleton.get()->GetBone( i );
-		const TQuaternion& rRotation = pBone->GetRotation();
-		const TVector3& rPosition = pBone->GetPosition();
-		oOutput << "    { \"name\": ";
-		WriteJSONString_PSP( oOutput, pBone->GetName(), pBone->GetNameLength() );
-		oOutput << ", \"parent\": ";
-		if ( pBone->GetParentBone() < 0 ) oOutput << "null";
-		else oOutput << pBone->GetParentBone();
-		oOutput << ", \"translation\": [" << rPosition.x << ", " << rPosition.y << ", " << rPosition.z
-		        << "], \"rotation\": [" << rRotation.x << ", " << rRotation.y << ", " << rRotation.z << ", " << rRotation.w
-		        << "], \"bind_matrix\": [";
-		for ( TINT basis = 0; basis < 4; basis++ )
-		{
-			if ( basis != 0 ) oOutput << ", ";
-			const TVector4& rBasis = pBone->GetTransform().AsBasisVector4( basis );
-			oOutput << "[" << rBasis.x << ", " << rBasis.y << ", " << rBasis.z << ", " << rBasis.w << "]";
-		}
-		oOutput << "] }";
-		if ( i + 1 != oSkeleton.get()->GetBoneCount() ) oOutput << ',';
-		oOutput << '\n';
-	}
-	oOutput << "  ],\n  \"lods\": [\n    { \"shader\": \"skin\", \"meshes\": [\n";
+	        << ", " << pLOD->m_RenderVolume.GetRadius() << "],\n  \"skeleton\": ";
+	WritePSPModelSkeleton( oOutput, *oSkeleton.get() );
+	oOutput << ",\n  \"lods\": [\n    { \"shader\": \"skin\", \"meshes\": [\n";
 
 	for ( TINT mesh = 0; mesh < iMeshCount; mesh++ )
 	{
