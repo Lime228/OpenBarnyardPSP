@@ -20,28 +20,46 @@ def texture_key(name: str) -> str:
     return name.replace("\\", "/").casefold()
 
 
-def index_textures(tool: Path, pack: Path, libraries: list, output: Path) -> dict:
+def index_material_libraries(tool: Path, pack: Path | None, libraries: list, output: Path,
+                             install: Path | None = None) -> tuple[dict, list[str]]:
     textures = {}
+    missing = []
     indexed = output / "Libraries"
     for number, library in enumerate(libraries):
         symbol = library["symbol"]
-        if not symbol:
+        if symbol and pack is not None:
+            source = pack
+            options = ("-texture-symbol", symbol)
+        elif install is not None:
+            try:
+                source = retail_file(install, f"Data/Matlibs/{library['name']}.ttl")
+            except ValueError:
+                missing.append(library["name"])
+                continue
+            options = ()
+        else:
             continue
-        document = run_export(tool, "-psp-textures", pack, indexed / f"{number:03}.json", "-texture-symbol", symbol)
+        document = run_export(tool, "-psp-textures", source, indexed / f"{number:03}.json", *options)
         for texture in document["textures"]:
             name = texture["name"]
             # The original material manager searches the most recently loaded library first.
-            textures[texture_key(name)] = (symbol, name)
-    return textures
+            textures[texture_key(name)] = (source, options, name)
+    return textures, missing
 
 
-def bake_packed_model(tool: Path, pack: Path, destination: Path, prefix: str, world_model: bool) -> dict:
+def index_textures(tool: Path, pack: Path, libraries: list, output: Path) -> dict:
+    textures, _ = index_material_libraries(tool, pack, libraries, output)
+    return {key: (options[1], name) for key, (_, options, name) in textures.items()}
+
+
+def bake_model(tool: Path, model: Path, destination: Path, prefix: str | None, world_model: bool) -> dict:
     source = destination / "model.json"
+    options = ("-model-name", prefix) if prefix is not None else ()
     if not world_model:
-        dump = run_export(tool, "-psp-dump", pack, source, "-model-name", prefix)
+        dump = run_export(tool, "-psp-dump", model, source, *options)
         return {"kind": "skin", **bake_geometry(dump, destination)}
 
-    run_export(tool, "-psp-terrain-cell", pack, source, "-model-name", prefix, version=2)
+    run_export(tool, "-psp-terrain-cell", model, source, *options, version=2)
     baked = bake_world(source, destination, "world")
     meshes = [
         {"path": mesh["mesh"], "material": mesh["material"], "texture": mesh["source_texture"],
@@ -51,9 +69,12 @@ def bake_packed_model(tool: Path, pack: Path, destination: Path, prefix: str, wo
     return {"kind": "world", "meshes": meshes, "bytes": sum(mesh["bytes"] for mesh in meshes)}
 
 
-def convert_models(tool: Path, install: Path, manifest: dict, output: Path, max_width: int) -> dict:
-    pack = retail_file(install, manifest["sources"]["asset_pack"]["path"])
-    available_textures = index_textures(tool, pack, manifest["material_libraries"], output)
+def convert_models(tool: Path, install: Path, manifest: dict, output: Path, max_width: int,
+                   *, include_standalone: bool = False) -> dict:
+    asset_pack = manifest["sources"].get("asset_pack")
+    pack = retail_file(install, asset_pack["path"]) if asset_pack else None
+    available_textures, missing_libraries = index_material_libraries(
+        tool, pack, manifest["material_libraries"], output, install if include_standalone else None)
     textures = {}
     models = {}
     texture_path = output / "Textures"
@@ -70,16 +91,31 @@ def convert_models(tool: Path, install: Path, manifest: dict, output: Path, max_
             models[key] = record
             world_symbol = declaration.get("packed_world_database")
             header = world_symbol or declaration["packed_file_header"]
-            if not header:
+            if include_standalone and header and declaration.get("packed_has_geometry") is False:
+                record.update(status="no-render-geometry", source=asset_pack["path"])
+                continue
+            if not header and not include_standalone:
                 record["status"] = "no-packed-geometry"
                 continue
-            prefix = header.removesuffix("_Database" if world_symbol else "_FileHeader")
-            if prefix == header or not re.fullmatch(r"[A-Za-z0-9_-]+", prefix):
-                raise ValueError(f"invalid packed model symbol: {header}")
-            directory = f"Models/{prefix}"
-            destination = output / directory
             try:
-                baked = bake_packed_model(tool, pack, destination, prefix, bool(world_symbol))
+                prefix = header.removesuffix("_Database" if world_symbol else "_FileHeader") if header else None
+                directory_name = prefix if header else model_name
+                if (header and (prefix == header or pack is None)) or not re.fullmatch(r"[A-Za-z0-9_-]+", directory_name):
+                    raise ValueError(f"invalid original model name or symbol: {header or model_name}")
+                directory = f"Models/{directory_name}"
+                destination = output / directory
+                if header and pack is not None:
+                    model_source, world_model = pack, bool(world_symbol)
+                else:
+                    model_source = retail_file(install, f"Data/Models/{model_name}.trb")
+                    exported = run_export(tool, "-psp-symbols", model_source, destination / "symbols.json")
+                    symbols = {symbol["name"] for symbol in exported["symbols"]}
+                    world_model = "Database" in symbols
+                    if not world_model and not any(re.fullmatch(r"LOD\d+_Mesh_\d+", symbol) for symbol in symbols):
+                        record.update(status="no-render-geometry", source=model_source.relative_to(install).as_posix())
+                        continue
+                record["source"] = model_source.relative_to(install).as_posix()
+                baked = bake_model(tool, model_source, destination, prefix, world_model)
                 record.update(directory=directory, **baked)
                 missing = set()
                 for mesh in record["meshes"]:
@@ -90,11 +126,12 @@ def convert_models(tool: Path, install: Path, manifest: dict, output: Path, max_
                         missing.add(texture)
                         continue
                     if texture_id not in textures:
-                        symbol, name = location
+                        texture_source, options, name = location
                         relative = f"Textures/{len(textures):03}.ptex"
-                        run_tmdl(tool, "-psp-texture", pack, scratch_dds, "-texture-symbol", symbol, "-texture", name)
+                        run_tmdl(tool, "-psp-texture", texture_source, scratch_dds, *options, "-texture", name)
                         details = convert_texture(scratch_dds, output / relative, max_width=max_width)
-                        textures[texture_id] = {"name": name, "symbol": symbol, "path": relative, **details}
+                        textures[texture_id] = {"name": name, "symbol": options[1] if options else None, "path": relative,
+                                                "source": texture_source.relative_to(install).as_posix(), **details}
                     mesh["texture_path"] = textures[texture_id]["path"]
                 if missing:
                     record.update(status="missing-textures", missing_textures=sorted(missing, key=str.casefold))
@@ -107,7 +144,8 @@ def convert_models(tool: Path, install: Path, manifest: dict, output: Path, max_
     report = {
         "version": 1,
         "sequence": manifest["sequence"],
-        "asset_pack": manifest["sources"]["asset_pack"]["path"],
+        "asset_pack": asset_pack["path"] if asset_pack else None,
+        "missing_material_libraries": missing_libraries,
         "status_counts": dict(sorted(statuses.items())),
         "geometry_bytes": sum(record.get("bytes", 0) for record in models.values()),
         "texture_bytes": sum(texture["bytes"] for texture in textures.values()),

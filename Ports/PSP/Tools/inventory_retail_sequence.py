@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import re
 import struct
 from pathlib import Path, PurePosixPath
 
@@ -181,6 +182,7 @@ def inspect_script(path: Path) -> dict:
 def describe_resources(properties: list, type_properties: list, symbols: dict) -> dict:
     descriptor = dict(properties)
     entries = {entry["name"].casefold(): entry["name"] for entry in symbols["symbols"]}
+    packed_meshes = {match[1] for symbol in entries if (match := re.fullmatch(r"(.+)_lod\d+_mesh_\d+", symbol))}
 
     def libraries(property_name: str, suffix: str) -> list:
         return [
@@ -198,11 +200,13 @@ def describe_resources(properties: list, type_properties: list, symbols: dict) -
         else:
             kind, attributes = "same-name-model", {}
         model = attributes.get("Model", name)
+        key = model.casefold()
         models.append({
             "type": name, "kind": kind, "model": model,
             "packed_header": entries.get(f"{model}_Header".casefold()),
             "packed_file_header": entries.get(f"{model}_FileHeader".casefold()),
             "packed_world_database": entries.get(f"{model}_Database".casefold()),
+            "packed_has_geometry": key in packed_meshes or f"{key}_database" in entries,
         })
 
     return {
