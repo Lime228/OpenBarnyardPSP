@@ -48,11 +48,17 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
     interaction, = [entry for entry in data["interactions"]
                     if "Miles Welcome Quest Not Given" in dict(entry["properties"]).get("requirements", ())]
     speech = []
+    loading_picture_unlocks = []
     for index in interaction["activity_indices"]:
         activity = data["activities"][index]
+        props = dict(activity["properties"])
+        if (activity["type"] == "functioncall" and props.get("table") == "amiscfunctions"
+                and props.get("function") == "enableinstructionscreen"):
+            picture, = props["arguments"]
+            loading_picture_unlocks.append(picture)
+            continue
         if activity["type"] != "speech":
             continue
-        props = dict(activity["properties"])
         if props["category"] not in ("primary", "secondary") or props["wait"] != 1 or props.get("camera", 1) != 1:
             raise ValueError(f"unsupported original speech activity {index}")
         speech.append((props["message"], props.get("sfx", -1), int(props["category"] == "secondary")))
@@ -74,7 +80,8 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
             source = encoded_audio / f"Data/Sound/FSB/QuestVO.fsb/{cue:06}-00-0.padp"
             shutil.copyfile(source, scratch / filename)
             files[filename] = source.stat().st_size
-        report = {"version": 1, "source_index": interaction["source_index"], "lines": len(speech), "files": files}
+        report = {"version": 1, "source_index": interaction["source_index"], "lines": len(speech), "files": files,
+                  "loading_picture_unlocks": loading_picture_unlocks}
         if staging:
             report["staging"] = staging
         (scratch / "dialogue.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
