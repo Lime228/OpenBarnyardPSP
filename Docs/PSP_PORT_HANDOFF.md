@@ -934,6 +934,12 @@ ground shadows. The runtime report records `sim_story_tier=2`,
 The next quests still need their interactions and objectives, and the loader
 still needs to select from the unlocked pictures on later game loads.
 
+Run the same conversation baker with `--introductions-tier 2`, `--quests`
+and the rig inputs, targeting `Workspace/EnvMain/Tier2Introductions`. It
+resolves the three player-triggered offers and their original conversation
+locators, then exports 8 lines for Ben, 9 for Pig and 11 for Duke along with
+their original QuestVO cues. These packs are prepared for runtime integration.
+
 ### EnvMain character shadows, quest marker and fog
 
 The shadow baker follows the `shadow` emitter in `pbarnyard.trb`. It exports
