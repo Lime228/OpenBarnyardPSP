@@ -14,6 +14,7 @@ from convert_camera import multiply, quaternion_matrix, read_vector, transform_b
 from convert_placed_terrain_cell import GLOBAL_LOCATOR_TRANSFORM
 from inventory_frontend_instances import load_locator_dump
 from inventory_retail_models import run_export
+from inventory_retail_quest_bindings import build_bindings
 from inventory_retail_sequence import main_properties, retail_file
 from package_retail_instruction_pictures import original_pictures
 
@@ -88,12 +89,15 @@ def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Pa
 def package(inventory: Path, encoded_audio: Path, output: Path,
             *, staging_sources: tuple[Path, Path, Path] | None = None, quests: Path | None = None,
             quest_name: str = QUEST_NAME, locator_name: str = "ql_a1t01_conv_miles",
-            speaker_message: int = 0, quest_index: int = 0) -> dict:
+            speaker_message: int = 0, quest_index: int = 0, source_index: int | None = None) -> dict:
     data = json.loads(inventory.read_bytes())
-    offer_requirements = {f"{quest_name} Not Given", f"{quest_name} Quest Not Given"}
-    interaction, = [entry for entry in data["interactions"]
-                    if offer_requirements.intersection(dict(entry["properties"]).get("requirements", ()))
-                    and dict(entry["properties"]).get("trigger") == "player"]
+    if source_index is None:
+        offer_requirements = {f"{quest_name} Not Given", f"{quest_name} Quest Not Given"}
+        interaction, = [entry for entry in data["interactions"]
+                        if offer_requirements.intersection(dict(entry["properties"]).get("requirements", ()))
+                        and dict(entry["properties"]).get("trigger") == "player"]
+    else:
+        interaction, = [entry for entry in data["interactions"] if entry["source_index"] == source_index]
     speech = []
     fades_before_speech = []
     fades_after_speech = []
@@ -207,13 +211,51 @@ def package_tier_introductions(args: argparse.Namespace, staging: tuple[Path, Pa
         print(f"Packaged {report['lines']} original lines for {quest}")
 
 
+def package_quest_followups(args: argparse.Namespace, staging: tuple[Path, Path, Path]) -> None:
+    catalogue = json.loads(args.quests.read_bytes())
+    data = json.loads(args.inventory.read_bytes())
+    quest_name = args.followups_of
+    quest, = [entry for entry in catalogue["quests"] if entry["name"] == quest_name]
+    selected, = [tier for tier in catalogue["tiers"] if quest_name in tier["quests"]]
+    actor = dict(quest["properties"])["quest_giver"]
+    locator = f"ql_a{selected['act']}t{selected['tier']:02}_conv_{actor}"
+    bindings = build_bindings(catalogue, data)
+    quest_bindings, = [entry["bindings"] for entry in bindings["quests"] if entry["name"] == quest_name]
+    sequences = {entry["source_index"]: entry for entry in bindings["interactions"]}
+    followups = []
+    for binding in quest_bindings:
+        index = binding["interaction"]
+        sequence = sequences[index]
+        if sequence["trigger"] != "player":
+            continue
+        requirements = [data["requirements"][i] for ref in sequence["requirements"] for i in ref["source_indices"]]
+        fields = [(kind, dict(record["properties"])) for kind, record in requirements]
+        if not any(kind == "quest" and props.get("quest") == quest_name and props.get("given") is True
+                   for kind, props in fields):
+            continue
+        if not any(kind == "unittype" and props.get("category") == "primary" and props.get("match") == actor
+                   for kind, props in fields):
+            continue
+        report = package(args.inventory, args.encoded_audio, args.output / str(index), staging_sources=staging,
+                         quest_name=quest_name, locator_name=locator, source_index=index)
+        followups.append({"scene": report, "requirements": sequence["requirements"], "operations": sequence["operations"]})
+    if not followups:
+        raise ValueError(f"no player-triggered follow-up conversations for {quest_name}")
+    report_path = args.output / "followups.json"
+    report_path.write_text(json.dumps({"version": 1, "quest": quest_name, "scenes": followups}, indent=2) + "\n",
+                           encoding="utf-8")
+    print(f"Packaged {len(followups)} original follow-up conversations for {quest_name}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tmdl", type=Path)
     parser.add_argument("--install", type=Path)
     parser.add_argument("--locators", type=Path)
     parser.add_argument("--quests", type=Path, help="original story quest catalogue for the tier transition")
-    parser.add_argument("--introductions-tier", type=int, choices=(2,), help="batch the original tier 2 quest offers by actor")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--introductions-tier", type=int, choices=(2,), help="batch the original tier 2 quest offers by actor")
+    mode.add_argument("--followups-of", help="batch supported conversation packs for an assigned quest")
     parser.add_argument("inventory", type=Path)
     parser.add_argument("encoded_audio", type=Path)
     parser.add_argument("output", type=Path)
@@ -222,10 +264,13 @@ if __name__ == "__main__":
     if any(staging_sources) and not all(staging_sources):
         parser.error("camera staging needs --tmdl, --install and --locators")
     staging = tuple(path.resolve(strict=True) for path in staging_sources) if all(staging_sources) else None
-    if args.introductions_tier:
+    if args.introductions_tier or args.followups_of:
         if not staging or not args.quests:
-            parser.error("tier introductions require camera staging and --quests")
-        package_tier_introductions(args, staging)
+            parser.error("quest batches require camera staging and --quests")
+        if args.introductions_tier:
+            package_tier_introductions(args, staging)
+        else:
+            package_quest_followups(args, staging)
     else:
         report = package(args.inventory, args.encoded_audio, args.output, staging_sources=staging, quests=args.quests)
         print(f"Packaged {report['lines']} original Miles Welcome dialogue lines")
