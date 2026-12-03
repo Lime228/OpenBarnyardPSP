@@ -48,10 +48,19 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
     interaction, = [entry for entry in data["interactions"]
                     if "Miles Welcome Quest Not Given" in dict(entry["properties"]).get("requirements", ())]
     speech = []
+    fades_before_speech = []
+    fades_after_speech = []
     loading_picture_unlocks = []
     for index in interaction["activity_indices"]:
         activity = data["activities"][index]
         props = dict(activity["properties"])
+        if activity["type"] == "fade":
+            duration = float(props["time"])
+            if not math.isfinite(duration) or duration <= 0.0:
+                raise ValueError(f"invalid original fade duration in activity {index}")
+            fades = fades_after_speech if speech else fades_before_speech
+            fades.append({"direction": props["fade"], "seconds": duration})
+            continue
         if (activity["type"] == "functioncall" and props.get("table") == "amiscfunctions"
                 and props.get("function") == "enableinstructionscreen"):
             picture, = props["arguments"]
@@ -59,20 +68,27 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
             continue
         if activity["type"] != "speech":
             continue
+        if fades_after_speech:
+            raise ValueError(f"unexpected fade between original speech activities at {index}")
         if props["category"] not in ("primary", "secondary") or props["wait"] != 1 or props.get("camera", 1) != 1:
             raise ValueError(f"unsupported original speech activity {index}")
         speech.append((props["message"], props.get("sfx", -1), int(props["category"] == "secondary")))
     if not speech or len(speech) > 16:
         raise ValueError("invalid original Miles Welcome line count")
+    for fades in (fades_before_speech, fades_after_speech):
+        if [fade["direction"] for fade in fades] != ["out", "in"]:
+            raise ValueError("expected a fade out and in on each side of the original conversation")
+    fades = fades_before_speech + fades_after_speech
 
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="miles-welcome-", dir=output) as name:
         scratch = Path(name)
         staging = prepare_staging(*staging_sources, scratch) if staging_sources else None
-        payload = struct.pack("<4sII", b"PSMW", 2 if staging else 1, len(speech))
+        payload = struct.pack("<4sII", b"PSMW", 3 if staging else 1, len(speech))
         payload += b"".join(struct.pack("<IiI", *entry) for entry in speech)
         if staging:
             payload += b"".join(struct.pack("<3f", *staging["positions"][bone]) for bone in STAGING_BONES)
+            payload += struct.pack("<4f", *(fade["seconds"] for fade in fades))
         (scratch / "dialogue.psmw").write_bytes(payload)
         files = {"dialogue.psmw": len(payload)}
         for cue in sorted({cue for _, cue, _ in speech if cue >= 0}):
@@ -81,7 +97,7 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
             shutil.copyfile(source, scratch / filename)
             files[filename] = source.stat().st_size
         report = {"version": 1, "source_index": interaction["source_index"], "lines": len(speech), "files": files,
-                  "loading_picture_unlocks": loading_picture_unlocks}
+                  "loading_picture_unlocks": loading_picture_unlocks, "fades": fades}
         if staging:
             report["staging"] = staging
         (scratch / "dialogue.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
