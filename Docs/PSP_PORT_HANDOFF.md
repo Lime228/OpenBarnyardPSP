@@ -931,14 +931,25 @@ and enables Ben, Pig and Duke at the original `ql_a1t02_*` locators. The
 three actors reuse the distance-gated pose updates, original markers and
 ground shadows. The runtime report records `sim_story_tier=2`,
 `sim_loading_pictures=0f` and `sim_quest_animals=3` after the transition.
-The next quests still need their interactions and objectives, and the loader
-still needs to select from the unlocked pictures on later game loads.
+The loader still needs to select from the unlocked pictures on later game loads.
 
 Run the same conversation baker with `--introductions-tier 2`, `--quests`
 and the rig inputs, targeting `Workspace/EnvMain/Tier2Introductions`. It
 resolves the three player-triggered offers and their original conversation
 locators, then exports 8 lines for Ben, 9 for Pig and 11 for Duke along with
-their original QuestVO cues. These packs are prepared for runtime integration.
+their original QuestVO cues. Catalog version 5 carries localized speaker
+names and the script points for quest assignment and completion. The
+shared PSP conversation state loads the offers from `Data/Interactions/Tier2`.
+Ben and Duke complete at their original dialogue cues. Pig's introduction
+assigns the apple pie quest. The recipe rock, ingredients, cooking and
+delivery activities still need their PSP implementations.
+
+`inventory_retail_quest_bindings.py` joins `story-quests.json` with
+`interactions.json`. It records the activity indices in script order and
+resolves named requirements and quest triggers. The retail copy has 555
+interactions and 79 of its 84 quest definitions have direct bindings.
+The remaining five definitions stay in the catalogue for review with the
+original quest scripts. All named requirement references resolve.
 
 ### EnvMain character shadows, quest marker and fog
 

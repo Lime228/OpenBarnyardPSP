@@ -490,6 +490,13 @@ in three acts. It keeps the original quest giver, localized title and element
 properties, as well as quest order within each tier. Its absolute tier
 indices match the numbering used by the population inventory.
 
+Join the quest catalog with the interaction inventory to recover the
+original ordered operations, named requirements and quest trigger bindings.
+
+```powershell
+python Ports/PSP/Tools/inventory_retail_quest_bindings.py Game/BarnyardPC/Workspace/Quests/story-quests.json Game/BarnyardPC/Workspace/EnvMain/interactions.json Game/BarnyardPC/Workspace/Quests/quest-bindings.json
+```
+
 Host-tool dumps and converted PSP files belong in the ignored workspace:
 
 ```text
