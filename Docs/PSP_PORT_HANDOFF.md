@@ -890,9 +890,12 @@ ten localized dialogue lines in the original speech dialog. The first
 line plays QuestVO 846. Interact or OK advances the lines. The scene uses
 `ql_a1t01_conv_miles` and the original `ConvPoint_01` rig. Its speaker
 bones position the player and Miles and select the authored shots as they
-speak. It restores the roaming camera and both actor transforms at the
-end. Actor animations, fades, the loading-picture unlock flags and quest
-completion still need their original activities in the PSP runtime.
+speak. The converter reads the four one-second fades from the original
+activities. The PSP uses the game-state overlay and swaps the camera and
+both actor transforms at full black. The first reply begins after the
+opening fade in. Interaction and movement resume after the last fade in.
+Actor animations, the loading-picture unlock flags and quest completion
+still need their original activities in the PSP runtime.
 
 ```powershell
 python Ports/PSP/Tools/package_retail_miles_welcome.py --tmdl <TMDL.exe> --install Game/BarnyardPC/Install --locators Game/BarnyardPC/Workspace/EnvMain/envmain-locators.json Game/BarnyardPC/Workspace/EnvMain/interactions.json Game/BarnyardPC/Workspace/AudioBanks/Encoded Game/BarnyardPC/Workspace/EnvMain/MilesWelcome
@@ -902,8 +905,9 @@ python Ports/PSP/Tools/package_retail_miles_welcome.py --tmdl <TMDL.exe> --insta
 voice from that workspace. Use `sim_miles_welcome_line` to identify the
 active line in the runtime log. The reported camera and actor coordinates
 follow the staged scene. Earlier dialogue catalogs still open in the
-roaming camera. The staging pack requires a TMDL build that exports static
-rig bones through `-psp-animation-info`.
+roaming camera. Catalog version 2 retains camera staging with immediate
+transitions. Version 3 appends the four original fade durations. Both
+staged versions require TMDL static rig bones through `-psp-animation-info`.
 
 The dialogue report now lists Missions, Text Messages and Inventory from the
 original `enableinstructionscreen` activities in script order. These unlock
