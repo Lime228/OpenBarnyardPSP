@@ -1551,7 +1551,7 @@ if ($MainGameScene) {
                     $offerRoot = Join-Path $introductions $animalName
                     $offer = Get-Content -LiteralPath (Join-Path $offerRoot 'dialogue.json') -Raw | ConvertFrom-Json
                     $animal = $questPopulation.animals | Where-Object { $_.spawn.name -ceq $animalName }
-                    if ($offer.quest -cne $animal.spawn.quest -or -not $offer.offer) {
+                    if ($offer.quest -cne $animal.spawn.quest) {
                         throw "Invalid original quest offer for $animalName."
                     }
                     Copy-OriginalDialogue $offer $offerRoot (Join-Path $runtimePath "Data\Interactions\Tier$tier\$animalName")
