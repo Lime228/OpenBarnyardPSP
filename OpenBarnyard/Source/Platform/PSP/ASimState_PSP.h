@@ -40,6 +40,7 @@ private:
 	TBOOL LoadTerrainRows();
 	TBOOL UpdateTerrainRow( const Toshi::TVector4& a_rCameraPosition );
 	void UpdateCamera( const Toshi::TVector4& a_rPlayerPosition, TFLOAT a_fDeltaTime, TBOOL a_bPlayerMoved );
+	void UpdateMilesStaging( TBOOL a_bWasStaged );
 	void StageMilesConversation();
 	void RestoreMilesSpeakers();
 	Toshi::TRenderCamera_PSP GetRenderCamera() const;

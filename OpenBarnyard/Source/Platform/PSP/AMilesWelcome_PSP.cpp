@@ -23,8 +23,8 @@ TBOOL AMilesWelcome_PSP::Load()
 {
 	Close();
 	m_uiLines = 0;
-	m_bReadDialogue = TFALSE;
 	m_bHasStaging = TFALSE;
+	m_bHasFades = TFALSE;
 	TFile* pFile = TFile::Create( GetDataPath(), TFILEMODE_READ | TFILEMODE_NOBUFFER );
 	if ( pFile == TNULL )
 		return TTRUE;
@@ -33,15 +33,17 @@ TBOOL AMilesWelcome_PSP::Load()
 	static_assert( sizeof( Staging ) == 72 );
 	TUINT32 aHeader[ 3 ];
 	TBOOL bRead = pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
-	              aHeader[ 0 ] == 0x574d5350 && ( aHeader[ 1 ] == 1 || aHeader[ 1 ] == 2 ) &&
+	              aHeader[ 0 ] == 0x574d5350 && aHeader[ 1 ] >= 1 && aHeader[ 1 ] <= 3 &&
 	              aHeader[ 2 ] > 0 && aHeader[ 2 ] <= MAX_LINES;
 	if ( bRead )
 	{
 		const TSIZE uiBytes = aHeader[ 2 ] * sizeof( Speech );
-		const TSIZE uiStagingBytes = aHeader[ 1 ] == 2 ? sizeof( Staging ) : 0;
-		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes + uiStagingBytes &&
+		const TSIZE uiStagingBytes = aHeader[ 1 ] >= 2 ? sizeof( Staging ) : 0;
+		const TSIZE uiFadeBytes = aHeader[ 1 ] >= 3 ? sizeof( m_aFadeSeconds ) : 0;
+		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes + uiStagingBytes + uiFadeBytes &&
 		        pFile->Read( m_aSpeech, uiBytes ) == uiBytes &&
-		        ( uiStagingBytes == 0 || pFile->Read( &m_Staging, uiStagingBytes ) == uiStagingBytes );
+		        ( uiStagingBytes == 0 || pFile->Read( &m_Staging, uiStagingBytes ) == uiStagingBytes ) &&
+		        ( uiFadeBytes == 0 || pFile->Read( m_aFadeSeconds, uiFadeBytes ) == uiFadeBytes );
 	}
 	pFile->Destroy();
 	if ( !bRead )
@@ -53,7 +55,7 @@ TBOOL AMilesWelcome_PSP::Load()
 		     rSpeech.iVoice < -1 || rSpeech.uiSpeaker > 1 )
 			return TFALSE;
 	}
-	if ( aHeader[ 1 ] == 2 )
+	if ( aHeader[ 1 ] >= 2 )
 	{
 		const TVector3 vBetweenActors = m_Staging.vMiles - m_Staging.vPlayer;
 		const TFLOAT fSpacing = vBetweenActors.x * vBetweenActors.x + vBetweenActors.z * vBetweenActors.z;
@@ -68,45 +70,60 @@ TBOOL AMilesWelcome_PSP::Load()
 			     !( vDirection.x * vDirection.x + vDirection.z * vDirection.z > 0.0001f ) )
 				return TFALSE;
 		}
-		m_bHasStaging = TTRUE;
 	}
+	if ( aHeader[ 1 ] >= 3 )
+	{
+		for ( TFLOAT fSeconds : m_aFadeSeconds )
+			if ( !TMath::IsFinite( fSeconds ) || fSeconds <= 0.0f )
+				return TFALSE;
+	}
+	m_bHasStaging = aHeader[ 1 ] >= 2;
+	m_bHasFades = aHeader[ 1 ] >= 3;
 	m_uiLines = aHeader[ 2 ];
 	return TTRUE;
 }
 
 TBOOL AMilesWelcome_PSP::Interact( TBOOL a_bInRange )
 {
-	if ( IsActive() )
+	if ( m_ePhase == SPEAKING )
 	{
-		if ( TUINT( m_iLine + 1 ) == m_uiLines )
+		if ( m_uiLine + 1 == m_uiLines )
 		{
-			Close();
-			m_bReadDialogue = TTRUE;
+			HideSpeech();
+			m_ePhase = m_bHasFades ? FADE_EXIT_OUT : COMPLETED;
 		}
 		else
 		{
 			AStopSSeqVO_PSP();
-			m_iLine++;
+			m_uiLine++;
 			ShowLine();
 		}
 		return TTRUE;
 	}
-	if ( !a_bInRange || m_uiLines == 0 || m_bReadDialogue )
+	if ( m_ePhase != WAITING || !a_bInRange || m_uiLines == 0 )
 		return TFALSE;
 
 	T2GUIFont* pFont = T2GUIFontManager::FindFont( "Rekord18" );
 	if ( pFont == TNULL )
 		return TFALSE;
 	m_Dialog.Create( "Rekord18", pFont );
-	m_Dialog.Show();
-	m_iLine = 0;
-	ShowLine();
+	if ( m_bHasFades )
+		m_ePhase = FADE_ENTER_OUT;
+	else
+		StartSpeech();
 	return TTRUE;
+}
+
+void AMilesWelcome_PSP::StartSpeech()
+{
+	m_ePhase = SPEAKING;
+	m_Dialog.Show();
+	ShowLine();
 }
 
 void AMilesWelcome_PSP::ShowLine()
 {
-	const Speech& rSpeech = m_aSpeech[ m_iLine ];
+	const Speech& rSpeech = m_aSpeech[ m_uiLine ];
 	const TWCHAR* wszPlayerName = AFrontEndNewGameSelectState::GetPlayerSelection_PSP().wszName;
 	const TWCHAR* wszName = rSpeech.uiSpeaker != 0 ? wszPlayerName : L"Miles";
 	TWCHAR wszFormatted[ TARRAYSIZE( m_wszLine ) ];
@@ -142,17 +159,50 @@ void AMilesWelcome_PSP::ShowLine()
 	}
 }
 
+void AMilesWelcome_PSP::HideSpeech()
+{
+	AStopSSeqVO_PSP();
+	m_Dialog.Hide();
+}
+
 void AMilesWelcome_PSP::Close()
 {
-	if ( !IsActive() )
-		return;
-	AStopSSeqVO_PSP();
-	m_iLine = -1;
-	m_Dialog.Hide();
+	if ( m_ePhase == SPEAKING )
+		HideSpeech();
+	m_ePhase = WAITING;
+	m_uiLine = 0;
+	m_fFadeElapsed = 0.0f;
+}
+
+TFLOAT AMilesWelcome_PSP::GetFadeAlpha() const
+{
+	if ( !IsFading() )
+		return 0.0f;
+	const TFLOAT fProgress = m_fFadeElapsed / m_aFadeSeconds[ m_ePhase ];
+	return m_ePhase == FADE_ENTER_OUT || m_ePhase == FADE_EXIT_OUT ? fProgress : 1.0f - fProgress;
 }
 
 void AMilesWelcome_PSP::Update( TFLOAT a_fDeltaTime )
 {
-	if ( IsActive() )
+	if ( m_ePhase == SPEAKING )
 		m_Dialog.Update( a_fDeltaTime );
+	if ( !IsFading() )
+		return;
+
+	const TFLOAT fDuration = m_aFadeSeconds[ m_ePhase ];
+	if ( m_fFadeElapsed < fDuration )
+	{
+		m_fFadeElapsed = TMath::Min( fDuration, m_fFadeElapsed + a_fDeltaTime );
+		return;
+	}
+
+	m_fFadeElapsed = 0.0f;
+	switch ( m_ePhase )
+	{
+		case FADE_ENTER_OUT: m_ePhase = FADE_ENTER_IN; break;
+		case FADE_ENTER_IN: StartSpeech(); break;
+		case FADE_EXIT_OUT: m_ePhase = FADE_EXIT_IN; break;
+		case FADE_EXIT_IN: m_ePhase = COMPLETED; break;
+		default: TASSERT( TFALSE ); break;
+	}
 }

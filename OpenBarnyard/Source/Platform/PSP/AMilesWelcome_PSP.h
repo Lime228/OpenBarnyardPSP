@@ -25,12 +25,27 @@ public:
 	TBOOL Interact( TBOOL a_bInRange );
 	void Close();
 	void Update( TFLOAT a_fDeltaTime );
-	TBOOL IsActive() const { return m_iLine >= 0; }
-	TUINT GetLine() const { return TUINT( m_iLine + 1 ); }
+	TBOOL IsActive() const { return m_ePhase != WAITING && m_ePhase != COMPLETED; }
+	TBOOL IsFading() const { return m_ePhase < NUM_FADES; }
+	TBOOL UsesStaging() const { return m_bHasStaging && ( m_ePhase == FADE_ENTER_IN || m_ePhase == SPEAKING || m_ePhase == FADE_EXIT_OUT ); }
+	TFLOAT GetFadeAlpha() const;
+	TUINT GetLine() const { return m_ePhase == SPEAKING ? m_uiLine + 1 : 0; }
 	const Staging* GetStaging() const { return m_bHasStaging ? &m_Staging : TNULL; }
-	const Camera& GetActiveCamera() const { return m_Staging.aCameras[ m_aSpeech[ m_iLine ].uiSpeaker == 0 ? 1 : 0 ]; }
+	const Camera& GetActiveCamera() const { return m_Staging.aCameras[ m_aSpeech[ m_uiLine ].uiSpeaker == 0 ? 1 : 0 ]; }
 
 private:
+	enum Phase
+	{
+		FADE_ENTER_OUT,
+		FADE_ENTER_IN,
+		FADE_EXIT_OUT,
+		FADE_EXIT_IN,
+		NUM_FADES,
+		WAITING = NUM_FADES,
+		SPEAKING,
+		COMPLETED
+	};
+
 	struct Speech
 	{
 		TUINT32 uiMessage;
@@ -38,15 +53,20 @@ private:
 		TUINT32 uiSpeaker;
 	};
 
+	void StartSpeech();
 	void ShowLine();
+	void HideSpeech();
 
 	static constexpr TUINT MAX_LINES = 16;
 	Speech m_aSpeech[ MAX_LINES ];
 	ASpeechDialog m_Dialog;
 	Staging m_Staging;
 	TWCHAR m_wszLine[ 512 ];
+	TFLOAT m_aFadeSeconds[ NUM_FADES ];
+	TFLOAT m_fFadeElapsed = 0.0f;
 	TUINT m_uiLines = 0;
-	TINT m_iLine = -1;
-	TBOOL m_bReadDialogue = TFALSE;
+	TUINT m_uiLine = 0;
+	Phase m_ePhase = WAITING;
 	TBOOL m_bHasStaging = TFALSE;
+	TBOOL m_bHasFades = TFALSE;
 };
