@@ -16,6 +16,8 @@ TDEFINE_CLASS( ASimState_PSP );
 
 static constexpr TCHAR s_szSimTerrainRows_PSP[] = "local:Data/Terrain/EnvMain/rows.psvs";
 static constexpr TCHAR s_szSimLighting_PSP[] = "local:Data/Terrain/EnvMain/Sky/light.pslt";
+static constexpr TCHAR s_szMilesWelcomeRoot_PSP[] = "local:Data/Interactions/MilesWelcome";
+static constexpr TFLOAT s_fQuestInteractionRange_PSP = 2.5f;
 
 static TBOOL AReadSimLighting_PSP( TSkinLighting_PSP& a_rLighting, TBOOL& a_rHasLighting )
 {
@@ -182,27 +184,27 @@ void ASimState_PSP::UpdateCamera( const TVector4& a_rPlayerPosition, TFLOAT a_fD
 	};
 }
 
-void ASimState_PSP::UpdateMilesStaging( TBOOL a_bWasStaged )
+void ASimState_PSP::UpdateSpeechStaging( TBOOL a_bWasStaged )
 {
-	const TBOOL bIsStaged = m_MilesWelcome.UsesStaging();
+	const TBOOL bIsStaged = m_SpeechSequence.UsesStaging();
 	if ( bIsStaged && !a_bWasStaged )
-		StageMilesConversation();
+		StageSpeechActors();
 	else if ( a_bWasStaged && !bIsStaged )
-		RestoreMilesSpeakers();
+		RestoreSpeechActors();
 }
 
-void ASimState_PSP::StageMilesConversation()
+void ASimState_PSP::StageSpeechActors()
 {
-	const AMilesWelcome_PSP::Staging* pStaging = m_MilesWelcome.GetStaging();
+	const ASpeechSeqActivity_PSP::Staging* pStaging = m_SpeechSequence.GetStaging();
 	if ( pStaging == TNULL )
 		return;
 
 	m_SavedPlayer = { m_Player.GetPosition(), m_Player.GetFacing() };
-	m_SavedMiles = { m_Miles.GetPosition(), m_Miles.GetFacing() };
+	m_SavedNPC = { m_pSpeakingAnimal->GetPosition(), m_pSpeakingAnimal->GetFacing() };
 
 	TVector4 vPlayer( pStaging->vPlayer );
-	const TVector4 vMiles( pStaging->vMiles );
-	TVector4 vFacing = vMiles - vPlayer;
+	const TVector4 vNPC( pStaging->vNPC );
+	TVector4 vFacing = vNPC - vPlayer;
 	vFacing.y = 0.0f;
 	vFacing.NormaliseXZ();
 
@@ -213,26 +215,22 @@ void ASimState_PSP::StageMilesConversation()
 		vPlayer.y = fRayOrigin + fDistance * 0.9f;
 
 	m_Player.SetPlacement( vPlayer, vFacing );
-	m_Miles.SetPlacement( vMiles, vFacing * -1.0f );
-	m_Shadows.Update( m_PlayerShadow, vPlayer, m_Player.GetFacing(), m_TerrainCollision );
-	m_Shadows.Update( m_MilesShadow, vMiles, m_Miles.GetFacing(), m_TerrainCollision );
+	m_pSpeakingAnimal->SetPlacement( vNPC, vFacing * -1.0f );
 }
 
-void ASimState_PSP::RestoreMilesSpeakers()
+void ASimState_PSP::RestoreSpeechActors()
 {
-	if ( m_MilesWelcome.GetStaging() == TNULL )
+	if ( m_SpeechSequence.GetStaging() == TNULL )
 		return;
 
 	m_Player.SetPlacement( m_SavedPlayer.vPosition, m_SavedPlayer.vFacing );
-	m_Miles.SetPlacement( m_SavedMiles.vPosition, m_SavedMiles.vFacing );
-	m_Shadows.Update( m_PlayerShadow, m_Player.GetPosition(), m_Player.GetFacing(), m_TerrainCollision );
-	m_Shadows.Update( m_MilesShadow, m_Miles.GetPosition(), m_Miles.GetFacing(), m_TerrainCollision );
+	m_pSpeakingAnimal->SetPlacement( m_SavedNPC.vPosition, m_SavedNPC.vFacing );
 }
 
 void ASimState_PSP::CompleteMilesQuest()
 {
-	const auto* pCompletion = m_MilesWelcome.GetCompletion();
-	if ( pCompletion == TNULL || m_uiStoryTier != 1 || !m_MilesWelcome.HasReachedCompletion() )
+	const auto* pCompletion = m_SpeechSequence.GetCompletion();
+	if ( pCompletion == TNULL || m_uiStoryTier != 1 || !m_SpeechSequence.HasReachedCompletion() )
 		return;
 
 	m_uiLoadingPictures |= pCompletion->uiLoadingPictureMask;
@@ -247,12 +245,64 @@ void ASimState_PSP::CompleteMilesQuest()
 	rReport.uiSimQuestAnimals = m_uiNumQuestAnimals;
 }
 
+TBOOL ASimState_PSP::StartQuestOffer()
+{
+	TINT iClosest = -1;
+	TFLOAT fClosestDistanceSq = s_fQuestInteractionRange_PSP * s_fQuestInteractionRange_PSP;
+	for ( TUINT i = 0; i < m_uiNumQuestAnimals; i++ )
+	{
+		const ASimAnimal_PSP& rAnimal = m_aQuestAnimals[ i ];
+		if ( !rAnimal.IsLoaded() || ( m_uiQuestAssignedMask & BITFLAG( i ) ) != 0 )
+			continue;
+		const TFLOAT fDistanceSq = TVector4::DistanceSq( m_Player.GetPosition(), rAnimal.GetPosition() );
+		if ( fDistanceSq < fClosestDistanceSq )
+		{
+			iClosest = i;
+			fClosestDistanceSq = fDistanceSq;
+		}
+	}
+	if ( iClosest < 0 )
+		return TFALSE;
+
+	TCHAR szRoot[ 72 ];
+	TStringManager::String8Format( szRoot, TARRAYSIZE( szRoot ), "local:Data/Interactions/Tier%u/%s",
+	                             m_uiStoryTier, m_aszQuestAnimals[ iClosest ] );
+	if ( !m_SpeechSequence.Load( szRoot ) )
+	{
+		ASetGameRuntimeFailedPath_PSP( szRoot );
+		return TFALSE;
+	}
+	if ( m_SpeechSequence.GetOffer() == TNULL || !m_SpeechSequence.Interact( TTRUE ) )
+		return TFALSE;
+
+	m_iQuestOffer = iClosest;
+	m_pSpeakingAnimal = &m_aQuestAnimals[ iClosest ];
+	return TTRUE;
+}
+
+void ASimState_PSP::UpdateQuestOffer()
+{
+	const auto* pOffer = m_SpeechSequence.GetOffer();
+	if ( pOffer == TNULL || m_iQuestOffer < 0 )
+		return;
+	const TUINT32 uiPoint = m_SpeechSequence.GetQuestPoint();
+	const TUINT uiQuestBit = BITFLAG( m_iQuestOffer );
+	if ( uiPoint >= pOffer->uiAssignPoint )
+		m_uiQuestAssignedMask |= uiQuestBit;
+	if ( pOffer->uiCompletePoint != ASpeechSeqActivity_PSP::QUEST_POINT_NONE && uiPoint >= pOffer->uiCompletePoint &&
+	     ( m_uiQuestCompletedMask & uiQuestBit ) == 0 )
+	{
+		m_uiQuestCompletedMask |= uiQuestBit;
+		m_aQuestAnimals[ m_iQuestOffer ].Unload();
+	}
+}
+
 TRenderCamera_PSP ASimState_PSP::GetRenderCamera() const
 {
-	if ( !m_MilesWelcome.UsesStaging() )
+	if ( !m_SpeechSequence.UsesStaging() )
 		return m_Camera;
 
-	const auto& rCamera = m_MilesWelcome.GetActiveCamera();
+	const auto& rCamera = m_SpeechSequence.GetActiveCamera();
 	TVector3 vDirection = rCamera.vTarget - rCamera.vPosition;
 	vDirection.Normalize();
 	TVector3 vUp( -vDirection.x * vDirection.y, 1.0f - vDirection.y * vDirection.y, -vDirection.z * vDirection.y );
@@ -279,9 +329,9 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 		ASetGameRuntimeFailedPath_PSP( s_szSimTerrainRows_PSP );
 		return TFALSE;
 	}
-	if ( !m_MilesWelcome.Load() )
+	if ( !m_SpeechSequence.Load( s_szMilesWelcomeRoot_PSP ) )
 	{
-		ASetGameRuntimeFailedPath_PSP( AMilesWelcome_PSP::GetDataPath() );
+		ASetGameRuntimeFailedPath_PSP( "local:Data/Interactions/MilesWelcome/dialogue.psmw" );
 		return TFALSE;
 	}
 	const ASimStart_PSP& rStart = rReport.oNewGameSimStart;
@@ -308,7 +358,7 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 		m_Player.Unload();
 		return TFALSE;
 	}
-	if ( const auto* pCompletion = m_MilesWelcome.GetCompletion() )
+	if ( const auto* pCompletion = m_SpeechSequence.GetCompletion() )
 	{
 		for ( TUINT i = 0; i < pCompletion->uiNumAnimals; i++ )
 		{
@@ -318,6 +368,7 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 				ASetGameRuntimeFailedPath_PSP( rAnimal.GetFailedPath() );
 				return TFALSE;
 			}
+			TStringManager::String8Copy( m_aszQuestAnimals[ i ], pCompletion->aszAnimals[ i ], TARRAYSIZE( m_aszQuestAnimals[ i ] ) );
 		}
 	}
 	if ( !m_Shadows.Load() )
@@ -355,6 +406,8 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	rReport.uiSimLoadingPictures = m_uiLoadingPictures;
 	rReport.uiSimQuestAnimals = 0;
 	rReport.uiSimQuestAnimalDraws = 0;
+	rReport.iSimQuestOffer = -1;
+	rReport.uiSimQuestAssignedMask = rReport.uiSimQuestCompletedMask = rReport.uiSimQuestOfferLine = 0;
 	rReport.uiSimShadowDraws = rReport.uiSimMarkerDraws = 0;
 	rReport.uiSimFarmObjects = m_WindmillHelper.GetObjectCount();
 	rReport.uiSimFarmDraws = 0;
@@ -391,7 +444,7 @@ void ASimState_PSP::OnActivate()
 
 void ASimState_PSP::OnRemoval()
 {
-	m_MilesWelcome.Close();
+	m_SpeechSequence.Close();
 	m_WindmillHelper.Unload();
 	m_Shadows.Unload();
 	m_Miles.Unload();
@@ -406,20 +459,23 @@ void ASimState_PSP::OnRemoval()
 	rReport.uiSimMilesWelcomeLine = 0;
 	rReport.uiSimStoryTier = rReport.uiSimLoadingPictures = 0;
 	rReport.uiSimQuestAnimals = rReport.uiSimQuestAnimalDraws = 0;
+	rReport.iSimQuestOffer = -1;
+	rReport.uiSimQuestAssignedMask = rReport.uiSimQuestCompletedMask = rReport.uiSimQuestOfferLine = 0;
 	AUnloadSimWorld_PSP();
 	BaseClass::OnRemoval();
 }
 
 TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 {
-	const TBOOL bWasStaged = m_MilesWelcome.UsesStaging();
-	const TBOOL bWasFading = m_MilesWelcome.IsFading();
-	m_MilesWelcome.Update( a_fDeltaTime );
-	UpdateMilesStaging( bWasStaged );
+	const TBOOL bWasStaged = m_SpeechSequence.UsesStaging();
+	const TBOOL bWasFading = m_SpeechSequence.IsFading();
+	m_SpeechSequence.Update( a_fDeltaTime );
+	UpdateSpeechStaging( bWasStaged );
 	CompleteMilesQuest();
-	if ( m_MilesWelcome.IsFading() )
+	UpdateQuestOffer();
+	if ( m_SpeechSequence.IsFading() )
 	{
-		AGameStateController::GetSingleton()->SetOverlayParams( OVERLAY_3, { TUINT8( m_MilesWelcome.GetFadeAlpha() * 255.0f ), 0, 0, 0 } );
+		AGameStateController::GetSingleton()->SetOverlayParams( OVERLAY_3, { TUINT8( m_SpeechSequence.GetFadeAlpha() * 255.0f ), 0, 0, 0 } );
 		SetOverlay( OVERLAY_3 );
 	}
 	else if ( bWasFading )
@@ -439,7 +495,7 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 		ASetGameRuntimeFailedPath_PSP( "envmain-miles-pose" );
 		ASetGameRuntimePhase_PSP( "sim-world-failed" );
 	}
-	if ( !m_MilesWelcome.UsesStaging() )
+	if ( !m_SpeechSequence.UsesStaging() )
 	{
 		const TBOOL bPlayerMoved = rPosition.x != vPrevious.x || rPosition.y != vPrevious.y || rPosition.z != vPrevious.z;
 		const TFLOAT fPreviousCameraDistance = m_fCameraDistance;
@@ -470,7 +526,12 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	rReport.uiSimUpdates++;
 	rReport.uiSimMilesPoseUpdates = m_Miles.GetPoseUpdates();
-	rReport.uiSimMilesWelcomeLine = m_MilesWelcome.GetLine();
+	rReport.uiSimMilesWelcomeLine = m_pSpeakingAnimal == &m_Miles ? m_SpeechSequence.GetLine() : 0;
+	rReport.uiSimQuestAssignedMask = m_uiQuestAssignedMask;
+	rReport.uiSimQuestCompletedMask = m_uiQuestCompletedMask;
+	const auto* pOffer = m_SpeechSequence.GetOffer();
+	rReport.iSimQuestOffer = pOffer != TNULL && m_SpeechSequence.IsActive() ? TINT( pOffer->uiQuestIndex ) : -1;
+	rReport.uiSimQuestOfferLine = pOffer != TNULL ? m_SpeechSequence.GetLine() : 0;
 	rReport.vSimPlayerPosition = rPosition;
 	rReport.vSimMilesPosition = m_Miles.GetPosition();
 	rReport.vSimCameraPosition.Set( oCamera.aPosition[ 0 ], oCamera.aPosition[ 1 ], oCamera.aPosition[ 2 ], 1.0f );
@@ -505,13 +566,14 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	rReport.uiSimPlayerLightMaps = rReport.uiSimMilesLightMaps = 0;
 	rReport.uiSimPlayerDraws = m_Player.Render( rRenderer, oCamera, rReport.uiSimPlayerLightMaps );
 	rReport.uiSimMilesDraws = m_Miles.Render( rRenderer, oCamera, rReport.uiSimMilesLightMaps );
-	rReport.uiSimMarkerDraws = !m_MilesWelcome.IsActive() && m_Miles.RenderMarker( rRenderer, oCamera );
+	rReport.uiSimMarkerDraws = !m_SpeechSequence.IsActive() && m_Miles.RenderMarker( rRenderer, oCamera );
 	rReport.uiSimQuestAnimalDraws = 0;
 	for ( TUINT i = 0; i < m_uiNumQuestAnimals; i++ )
 	{
 		TUINT uiLightMaps = 0;
 		rReport.uiSimQuestAnimalDraws += m_aQuestAnimals[ i ].Render( rRenderer, oCamera, uiLightMaps );
-		rReport.uiSimMarkerDraws += m_aQuestAnimals[ i ].RenderMarker( rRenderer, oCamera );
+		if ( !m_SpeechSequence.IsActive() && ( m_uiQuestAssignedMask & BITFLAG( i ) ) == 0 )
+			rReport.uiSimMarkerDraws += m_aQuestAnimals[ i ].RenderMarker( rRenderer, oCamera );
 	}
 	if ( rReport.bSimFogActive )
 		rRenderer.ClearFog();
@@ -521,22 +583,33 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 TBOOL ASimState_PSP::ProcessCommand( AInputCommand a_eCommand, const TInputInterface::InputEvent* a_pEvent, TBOOL& a_rStopEvents )
 {
 	const TBOOL bPressed = a_pEvent->GetEventType() == TInputInterface::EVENT_TYPE_GONE_DOWN;
-	if ( ( a_eCommand == AInputCommand_Interact || ( m_MilesWelcome.IsActive() && a_eCommand == AInputCommand_OK ) ) && bPressed )
+	if ( ( a_eCommand == AInputCommand_Interact || ( m_SpeechSequence.IsActive() && a_eCommand == AInputCommand_OK ) ) && bPressed )
 	{
-		static constexpr TFLOAT fInteractionRange = 2.5f; // APlayerControlComponent target search radius.
-		const TBOOL bInRange = m_Miles.IsLoaded() &&
-		                      TVector4::DistanceSq( m_Player.GetPosition(), m_Miles.GetPosition() ) < fInteractionRange * fInteractionRange;
-		const TBOOL bWasStaged = m_MilesWelcome.UsesStaging();
-		if ( m_MilesWelcome.Interact( bInRange ) )
+		const TBOOL bWasStaged = m_SpeechSequence.UsesStaging();
+		TBOOL bHandled;
+		if ( m_SpeechSequence.IsActive() )
+			bHandled = m_SpeechSequence.Interact( TFALSE );
+		else if ( m_uiStoryTier == 1 )
+		{
+			const TBOOL bInRange = m_Miles.IsLoaded() && TVector4::DistanceSq( m_Player.GetPosition(), m_Miles.GetPosition() ) <
+			                       s_fQuestInteractionRange_PSP * s_fQuestInteractionRange_PSP;
+			bHandled = m_SpeechSequence.Interact( bInRange );
+			if ( bHandled )
+				m_pSpeakingAnimal = &m_Miles;
+		}
+		else
+			bHandled = StartQuestOffer();
+		if ( bHandled )
 		{
 			m_vStick = TVector2::VEC_ZERO;
 			m_Player.StopMovement();
-			UpdateMilesStaging( bWasStaged );
+			UpdateSpeechStaging( bWasStaged );
+			UpdateQuestOffer();
 			a_rStopEvents = TTRUE;
 			return TTRUE;
 		}
 	}
-	if ( m_MilesWelcome.IsActive() )
+	if ( m_SpeechSequence.IsActive() )
 	{
 		a_rStopEvents = TTRUE;
 		return TTRUE;

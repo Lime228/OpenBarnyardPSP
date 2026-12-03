@@ -4,7 +4,7 @@
 
 #include <Math/TVector3.h>
 
-class AMilesWelcome_PSP
+class ASpeechSeqActivity_PSP
 {
 public:
 	static constexpr TUINT MAX_TIER_ANIMALS = 3;
@@ -26,12 +26,31 @@ public:
 	struct Staging
 	{
 		Toshi::TVector3 vPlayer;
-		Toshi::TVector3 vMiles;
+		Toshi::TVector3 vNPC;
 		Camera aCameras[ 2 ]; // Player first, as in ASpeechSeqActivity::SetupActors.
 	};
 
-	static const TCHAR* GetDataPath();
-	TBOOL Load();
+	enum QuestPoint : TUINT32
+	{
+		QUEST_POINT_NONE,
+		QUEST_POINT_ENTER_OUT,
+		QUEST_POINT_ENTER_IN,
+		QUEST_POINT_SPEECH,
+		QUEST_POINT_EXIT_OUT,
+		QUEST_POINT_EXIT_IN,
+		QUEST_POINT_COMPLETE,
+	};
+
+	struct Offer
+	{
+		TUINT32 uiQuestIndex;
+		TUINT32 uiSpeakerMessage;
+		TUINT32 uiAssignPoint;
+		TUINT32 uiCompletePoint;
+	};
+
+	TBOOL Load( const TCHAR* a_szRoot );
+	TBOOL IsLoaded() const { return m_uiLines != 0; }
 	TBOOL Interact( TBOOL a_bInRange );
 	void Close();
 	void Update( TFLOAT a_fDeltaTime );
@@ -43,6 +62,8 @@ public:
 	const Staging* GetStaging() const { return m_bHasStaging ? &m_Staging : TNULL; }
 	const Camera& GetActiveCamera() const { return m_Staging.aCameras[ m_aSpeech[ m_uiLine ].uiSpeaker == 0 ? 1 : 0 ]; }
 	const Completion* GetCompletion() const { return m_bHasCompletion ? &m_Completion : TNULL; }
+	const Offer* GetOffer() const { return m_bHasOffer ? &m_Offer : TNULL; }
+	QuestPoint GetQuestPoint() const;
 	TBOOL HasReachedCompletion() const { return m_ePhase == FADE_EXIT_IN || m_ePhase == COMPLETED; }
 
 private:
@@ -74,6 +95,8 @@ private:
 	ASpeechDialog m_Dialog;
 	Staging m_Staging;
 	Completion m_Completion;
+	Offer m_Offer;
+	TCHAR m_szRoot[ 72 ];
 	TWCHAR m_wszLine[ 512 ];
 	TFLOAT m_aFadeSeconds[ NUM_FADES ];
 	TFLOAT m_fFadeElapsed = 0.0f;
@@ -83,4 +106,5 @@ private:
 	TBOOL m_bHasStaging = TFALSE;
 	TBOOL m_bHasFades = TFALSE;
 	TBOOL m_bHasCompletion = TFALSE;
+	TBOOL m_bHasOffer = TFALSE;
 };

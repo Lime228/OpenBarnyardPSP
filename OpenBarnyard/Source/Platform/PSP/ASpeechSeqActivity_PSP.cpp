@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "AMilesWelcome_PSP.h"
+#include "ASpeechSeqActivity_PSP.h"
 #include "AVOStream_PSP.h"
 #include "GameInterface/AFrontEndNewGameSelectState.h"
 #include "Locale/ALocale.h"
@@ -12,9 +12,7 @@
 
 TOSHI_NAMESPACE_USING
 
-static constexpr TCHAR s_szMilesWelcomeRoot_PSP[] = "local:Data/Interactions/MilesWelcome";
-
-static TBOOL AValidateMilesCompletion_PSP( const AMilesWelcome_PSP::Completion& a_rCompletion )
+static TBOOL AValidateMilesCompletion_PSP( const ASpeechSeqActivity_PSP::Completion& a_rCompletion )
 {
 	static constexpr TUINT32 uiValidLoadingPictureMask = ( 1U << 13 ) - 1;
 	if ( a_rCompletion.uiNextTier != 2 || a_rCompletion.uiNumAnimals == 0 ||
@@ -41,40 +39,42 @@ static TBOOL AValidateMilesCompletion_PSP( const AMilesWelcome_PSP::Completion& 
 	return TTRUE;
 }
 
-const TCHAR* AMilesWelcome_PSP::GetDataPath()
-{
-	return "local:Data/Interactions/MilesWelcome/dialogue.psmw";
-}
-
-TBOOL AMilesWelcome_PSP::Load()
+TBOOL ASpeechSeqActivity_PSP::Load( const TCHAR* a_szRoot )
 {
 	Close();
 	m_uiLines = 0;
 	m_bHasStaging = TFALSE;
 	m_bHasFades = TFALSE;
 	m_bHasCompletion = TFALSE;
-	TFile* pFile = TFile::Create( GetDataPath(), TFILEMODE_READ | TFILEMODE_NOBUFFER );
+	m_bHasOffer = TFALSE;
+	TStringManager::String8Copy( m_szRoot, a_szRoot, TARRAYSIZE( m_szRoot ) );
+	TCHAR szPath[ 88 ];
+	TStringManager::String8Format( szPath, TARRAYSIZE( szPath ), "%s/dialogue.psmw", m_szRoot );
+	TFile* pFile = TFile::Create( szPath, TFILEMODE_READ | TFILEMODE_NOBUFFER );
 	if ( pFile == TNULL )
 		return TTRUE;
 
 	static_assert( sizeof( Speech ) == 12 );
 	static_assert( sizeof( Staging ) == 72 );
 	static_assert( sizeof( Completion ) == 60 );
+	static_assert( sizeof( Offer ) == 16 );
 	TUINT32 aHeader[ 3 ];
 	TBOOL bRead = pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
-	              aHeader[ 0 ] == 0x574d5350 && aHeader[ 1 ] >= 1 && aHeader[ 1 ] <= 4 &&
+	              aHeader[ 0 ] == 0x574d5350 && aHeader[ 1 ] >= 1 && aHeader[ 1 ] <= 5 &&
 	              aHeader[ 2 ] > 0 && aHeader[ 2 ] <= MAX_LINES;
 	if ( bRead )
 	{
 		const TSIZE uiBytes = aHeader[ 2 ] * sizeof( Speech );
 		const TSIZE uiStagingBytes = aHeader[ 1 ] >= 2 ? sizeof( Staging ) : 0;
 		const TSIZE uiFadeBytes = aHeader[ 1 ] >= 3 ? sizeof( m_aFadeSeconds ) : 0;
-		const TSIZE uiCompletionBytes = aHeader[ 1 ] >= 4 ? sizeof( Completion ) : 0;
-		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes + uiStagingBytes + uiFadeBytes + uiCompletionBytes &&
+		const TSIZE uiCompletionBytes = aHeader[ 1 ] == 4 ? sizeof( Completion ) : 0;
+		const TSIZE uiOfferBytes = aHeader[ 1 ] == 5 ? sizeof( Offer ) : 0;
+		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes + uiStagingBytes + uiFadeBytes + uiCompletionBytes + uiOfferBytes &&
 		        pFile->Read( m_aSpeech, uiBytes ) == uiBytes &&
 		        ( uiStagingBytes == 0 || pFile->Read( &m_Staging, uiStagingBytes ) == uiStagingBytes ) &&
 		        ( uiFadeBytes == 0 || pFile->Read( m_aFadeSeconds, uiFadeBytes ) == uiFadeBytes ) &&
-		        ( uiCompletionBytes == 0 || pFile->Read( &m_Completion, uiCompletionBytes ) == uiCompletionBytes );
+		        ( uiCompletionBytes == 0 || pFile->Read( &m_Completion, uiCompletionBytes ) == uiCompletionBytes ) &&
+		        ( uiOfferBytes == 0 || pFile->Read( &m_Offer, uiOfferBytes ) == uiOfferBytes );
 	}
 	pFile->Destroy();
 	if ( !bRead )
@@ -88,9 +88,9 @@ TBOOL AMilesWelcome_PSP::Load()
 	}
 	if ( aHeader[ 1 ] >= 2 )
 	{
-		const TVector3 vBetweenActors = m_Staging.vMiles - m_Staging.vPlayer;
+		const TVector3 vBetweenActors = m_Staging.vNPC - m_Staging.vPlayer;
 		const TFLOAT fSpacing = vBetweenActors.x * vBetweenActors.x + vBetweenActors.z * vBetweenActors.z;
-		if ( !TMath::IsFinite( m_Staging.vPlayer.MagnitudeSq() ) || !TMath::IsFinite( m_Staging.vMiles.MagnitudeSq() ) ||
+		if ( !TMath::IsFinite( m_Staging.vPlayer.MagnitudeSq() ) || !TMath::IsFinite( m_Staging.vNPC.MagnitudeSq() ) ||
 		     !( fSpacing > 0.0001f ) )
 			return TFALSE;
 
@@ -108,16 +108,23 @@ TBOOL AMilesWelcome_PSP::Load()
 			if ( !TMath::IsFinite( fSeconds ) || fSeconds <= 0.0f )
 				return TFALSE;
 	}
-	if ( aHeader[ 1 ] >= 4 && !AValidateMilesCompletion_PSP( m_Completion ) )
+	if ( aHeader[ 1 ] == 4 && !AValidateMilesCompletion_PSP( m_Completion ) )
+		return TFALSE;
+	if ( aHeader[ 1 ] == 5 && ( m_Offer.uiSpeakerMessage == 0 ||
+	     m_Offer.uiSpeakerMessage >= TUINT( ALocaleManager::Interface()->GetNumStrings() ) ||
+	     m_Offer.uiAssignPoint == QUEST_POINT_NONE || m_Offer.uiAssignPoint > QUEST_POINT_COMPLETE ||
+	     m_Offer.uiCompletePoint > QUEST_POINT_COMPLETE ||
+	     ( m_Offer.uiCompletePoint != QUEST_POINT_NONE && m_Offer.uiCompletePoint < m_Offer.uiAssignPoint ) ) )
 		return TFALSE;
 	m_bHasStaging = aHeader[ 1 ] >= 2;
 	m_bHasFades = aHeader[ 1 ] >= 3;
-	m_bHasCompletion = aHeader[ 1 ] >= 4;
+	m_bHasCompletion = aHeader[ 1 ] == 4;
+	m_bHasOffer = aHeader[ 1 ] == 5;
 	m_uiLines = aHeader[ 2 ];
 	return TTRUE;
 }
 
-TBOOL AMilesWelcome_PSP::Interact( TBOOL a_bInRange )
+TBOOL ASpeechSeqActivity_PSP::Interact( TBOOL a_bInRange )
 {
 	if ( m_ePhase == SPEAKING )
 	{
@@ -148,18 +155,19 @@ TBOOL AMilesWelcome_PSP::Interact( TBOOL a_bInRange )
 	return TTRUE;
 }
 
-void AMilesWelcome_PSP::StartSpeech()
+void ASpeechSeqActivity_PSP::StartSpeech()
 {
 	m_ePhase = SPEAKING;
 	m_Dialog.Show();
 	ShowLine();
 }
 
-void AMilesWelcome_PSP::ShowLine()
+void ASpeechSeqActivity_PSP::ShowLine()
 {
 	const Speech& rSpeech = m_aSpeech[ m_uiLine ];
 	const TWCHAR* wszPlayerName = AFrontEndNewGameSelectState::GetPlayerSelection_PSP().wszName;
-	const TWCHAR* wszName = rSpeech.uiSpeaker != 0 ? wszPlayerName : L"Miles";
+	const TWCHAR* wszNPC = ALocaleManager::Interface()->GetString( m_bHasOffer ? m_Offer.uiSpeakerMessage : 138 );
+	const TWCHAR* wszName = rSpeech.uiSpeaker != 0 ? wszPlayerName : wszNPC;
 	TWCHAR wszFormatted[ TARRAYSIZE( m_wszLine ) ];
 	ALocale::FormatInputTags( wszFormatted, TARRAYSIZE( wszFormatted ), rSpeech.uiMessage );
 
@@ -188,18 +196,18 @@ void AMilesWelcome_PSP::ShowLine()
 	if ( rSpeech.iVoice >= 0 )
 	{
 		TCHAR szPath[ 88 ];
-		TStringManager::String8Format( szPath, TARRAYSIZE( szPath ), "%s/%d.padp", s_szMilesWelcomeRoot_PSP, rSpeech.iVoice );
+		TStringManager::String8Format( szPath, TARRAYSIZE( szPath ), "%s/%d.padp", m_szRoot, rSpeech.iVoice );
 		APlayVoiceStream_PSP( szPath );
 	}
 }
 
-void AMilesWelcome_PSP::HideSpeech()
+void ASpeechSeqActivity_PSP::HideSpeech()
 {
 	AStopSSeqVO_PSP();
 	m_Dialog.Hide();
 }
 
-void AMilesWelcome_PSP::Close()
+void ASpeechSeqActivity_PSP::Close()
 {
 	if ( m_ePhase == SPEAKING )
 		HideSpeech();
@@ -208,7 +216,7 @@ void AMilesWelcome_PSP::Close()
 	m_fFadeElapsed = 0.0f;
 }
 
-TFLOAT AMilesWelcome_PSP::GetFadeAlpha() const
+TFLOAT ASpeechSeqActivity_PSP::GetFadeAlpha() const
 {
 	if ( !IsFading() )
 		return 0.0f;
@@ -216,7 +224,21 @@ TFLOAT AMilesWelcome_PSP::GetFadeAlpha() const
 	return m_ePhase == FADE_ENTER_OUT || m_ePhase == FADE_EXIT_OUT ? fProgress : 1.0f - fProgress;
 }
 
-void AMilesWelcome_PSP::Update( TFLOAT a_fDeltaTime )
+ASpeechSeqActivity_PSP::QuestPoint ASpeechSeqActivity_PSP::GetQuestPoint() const
+{
+	switch ( m_ePhase )
+	{
+		case FADE_ENTER_OUT: return QUEST_POINT_ENTER_OUT;
+		case FADE_ENTER_IN: return QUEST_POINT_ENTER_IN;
+		case SPEAKING: return QUEST_POINT_SPEECH;
+		case FADE_EXIT_OUT: return QUEST_POINT_EXIT_OUT;
+		case FADE_EXIT_IN: return QUEST_POINT_EXIT_IN;
+		case COMPLETED: return QUEST_POINT_COMPLETE;
+		default: return QUEST_POINT_NONE;
+	}
+}
+
+void ASpeechSeqActivity_PSP::Update( TFLOAT a_fDeltaTime )
 {
 	if ( m_ePhase == SPEAKING )
 		m_Dialog.Update( a_fDeltaTime );

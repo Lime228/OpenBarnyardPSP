@@ -128,6 +128,10 @@ struct AGameRuntimeReport_PSP
 	TUINT uiSimLoadingPictures;
 	TUINT uiSimQuestAnimals;
 	TUINT uiSimQuestAnimalDraws;
+	TINT iSimQuestOffer;
+	TUINT uiSimQuestOfferLine;
+	TUINT uiSimQuestAssignedMask;
+	TUINT uiSimQuestCompletedMask;
 	TUINT uiSimSkyDraws;
 	TUINT uiSimTreesResident;
 	TUINT uiSimTreesDrawn;

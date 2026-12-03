@@ -1,7 +1,7 @@
 #pragma once
 
 #include "GameInterface/AGameState.h"
-#include "AMilesWelcome_PSP.h"
+#include "ASpeechSeqActivity_PSP.h"
 #include "AShadowManager_PSP.h"
 #include "ASimAnimal_PSP.h"
 #include "ASimPlayer_PSP.h"
@@ -40,24 +40,27 @@ private:
 	TBOOL LoadTerrainRows();
 	TBOOL UpdateTerrainRow( const Toshi::TVector4& a_rCameraPosition );
 	void UpdateCamera( const Toshi::TVector4& a_rPlayerPosition, TFLOAT a_fDeltaTime, TBOOL a_bPlayerMoved );
-	void UpdateMilesStaging( TBOOL a_bWasStaged );
-	void StageMilesConversation();
-	void RestoreMilesSpeakers();
+	void UpdateSpeechStaging( TBOOL a_bWasStaged );
+	void StageSpeechActors();
+	void RestoreSpeechActors();
 	void CompleteMilesQuest();
+	TBOOL StartQuestOffer();
+	void UpdateQuestOffer();
 	Toshi::TRenderCamera_PSP GetRenderCamera() const;
 
 	Toshi::TSkinLighting_PSP m_Lighting;
 	ASimPlayer_PSP m_Player;
 	ASimAnimal_PSP m_Miles;
-	ASimAnimal_PSP m_aQuestAnimals[ AMilesWelcome_PSP::MAX_TIER_ANIMALS ];
-	AMilesWelcome_PSP m_MilesWelcome;
+	ASimAnimal_PSP m_aQuestAnimals[ ASpeechSeqActivity_PSP::MAX_TIER_ANIMALS ];
+	ASpeechSeqActivity_PSP m_SpeechSequence;
+	ASimAnimal_PSP* m_pSpeakingAnimal = TNULL;
 	SavedSpeaker m_SavedPlayer;
-	SavedSpeaker m_SavedMiles;
+	SavedSpeaker m_SavedNPC;
 	AShadowManager_PSP m_Shadows;
 	AWindmillHelper_PSP m_WindmillHelper;
 	AShadowManager_PSP::Shadow m_PlayerShadow;
 	AShadowManager_PSP::Shadow m_MilesShadow;
-	AShadowManager_PSP::Shadow m_aQuestShadows[ AMilesWelcome_PSP::MAX_TIER_ANIMALS ];
+	AShadowManager_PSP::Shadow m_aQuestShadows[ ASpeechSeqActivity_PSP::MAX_TIER_ANIMALS ];
 	ATerrainCollision_PSP m_TerrainCollision;
 	Toshi::TRenderCamera_PSP m_Camera;
 	Toshi::TVector3 m_vCameraOrbitPosition;
@@ -70,5 +73,9 @@ private:
 	TUINT m_uiStoryTier = 1;
 	TUINT m_uiLoadingPictures = BITFLAG( 0 ); // How to Move is available when a new game starts.
 	TUINT m_uiNumQuestAnimals = 0;
+	TUINT m_uiQuestAssignedMask = 0;
+	TUINT m_uiQuestCompletedMask = 0;
+	TINT m_iQuestOffer = -1;
+	TCHAR m_aszQuestAnimals[ ASpeechSeqActivity_PSP::MAX_TIER_ANIMALS ][ 16 ] = {};
 	TINT m_iRejectedTerrainSection = -1;
 };
