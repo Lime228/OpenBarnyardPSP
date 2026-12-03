@@ -479,6 +479,17 @@ original `bkg_SIM_MilkweedD` tiles. `instruction-pictures.json` records
 the source libraries, original loading-table indices and converted files.
 The tiles use the original 640×480 crop expected by `AGUIMatlibPicture`.
 
+Inventory the original PC story quests and their progression tiers together.
+
+```powershell
+python Ports/PSP/Tools/inventory_retail_quests.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/Quests/story-quests.json
+```
+
+The catalog contains 84 quest definitions and 78 assignments across 54 tiers
+in three acts. It keeps the original quest giver, localized title and element
+properties, as well as quest order within each tier. Its absolute tier
+indices match the numbering used by the population inventory.
+
 Host-tool dumps and converted PSP files belong in the ignored workspace:
 
 ```text

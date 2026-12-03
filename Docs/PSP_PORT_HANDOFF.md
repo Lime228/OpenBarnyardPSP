@@ -914,8 +914,14 @@ original `enableinstructionscreen` activities in script order. These unlock
 pictures for later simulation loads. `package_retail_instruction_pictures.py`
 converts the entire original loading table, including these three pictures
 in all six languages. The 468 PTEX tiles are in the local workspace. The
-game build with the conversation rig passed PSP CI at `b2f9ef6e` and was
-staged in `Runtime/OriginalMilesConversation`.
+game build with the conversation fades passed PSP CI at `b1de7481` and was
+staged in `Runtime/OriginalMilesFades` with its version 3 dialogue catalog.
+
+`inventory_retail_quests.py` exports the quest definitions and progression
+order to `Workspace/Quests/story-quests.json`. The PC `Miles Welcome` quest
+occupies Act 1 tier 1 by itself. Tier 2 contains `Ben Welcome`, `Pig Apple Pie`
+and `Duke Farmer Alert` in that source order. The catalog is for the host
+tools. Story progression still needs the PSP runtime to consume it.
 
 ### EnvMain character shadows, quest marker and fog
 
