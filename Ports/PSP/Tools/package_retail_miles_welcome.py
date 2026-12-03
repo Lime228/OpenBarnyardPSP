@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the original Miles Welcome dialogue, QuestVO and camera staging."""
+"""Package original opening quest conversations, QuestVO and camera staging."""
 
 import argparse
 import json
@@ -42,9 +42,9 @@ def prepare_completion(quests: Path, unlocks: list[str]) -> dict:
     return {"next_tier": following["absolute_tier"], "animals": animals, "loading_picture_mask": mask}
 
 
-def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Path) -> dict:
+def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Path, locator_name: str) -> dict:
     locators, _ = load_locator_dump(locator_source)
-    locator, = [entry for entry in locators if entry["name"].casefold() == "ql_a1t01_conv_miles"]
+    locator, = [entry for entry in locators if entry["name"].casefold() == locator_name.casefold()]
     source = retail_file(install, "Data/Models/ConvPoint_01.trb")
     rig = run_export(tool, "-psp-animation-info", source, scratch / "convpoint.json")
     bones = {bone["name"].casefold(): bone for bone in rig["skeleton"]}
@@ -65,10 +65,13 @@ def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Pa
 
 
 def package(inventory: Path, encoded_audio: Path, output: Path,
-            *, staging_sources: tuple[Path, Path, Path] | None = None, quests: Path | None = None) -> dict:
+            *, staging_sources: tuple[Path, Path, Path] | None = None, quests: Path | None = None,
+            quest_name: str = QUEST_NAME, locator_name: str = "ql_a1t01_conv_miles") -> dict:
     data = json.loads(inventory.read_bytes())
+    offer_requirements = {f"{quest_name} Not Given", f"{quest_name} Quest Not Given"}
     interaction, = [entry for entry in data["interactions"]
-                    if "Miles Welcome Quest Not Given" in dict(entry["properties"]).get("requirements", ())]
+                    if offer_requirements.intersection(dict(entry["properties"]).get("requirements", ()))
+                    and dict(entry["properties"]).get("trigger") == "player"]
     speech = []
     fades_before_speech = []
     fades_after_speech = []
@@ -114,7 +117,7 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="miles-welcome-", dir=output) as name:
         scratch = Path(name)
-        staging = prepare_staging(*staging_sources, scratch) if staging_sources else None
+        staging = prepare_staging(*staging_sources, scratch, locator_name) if staging_sources else None
         version = 3 if staging else 1
         if completion:
             version = 4
@@ -134,7 +137,8 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
             source = encoded_audio / f"Data/Sound/FSB/QuestVO.fsb/{cue:06}-00-0.padp"
             shutil.copyfile(source, scratch / filename)
             files[filename] = source.stat().st_size
-        report = {"version": 1, "source_index": interaction["source_index"], "lines": len(speech), "files": files,
+        report = {"version": 1, "quest": quest_name, "source_index": interaction["source_index"],
+                  "lines": len(speech), "files": files,
                   "loading_picture_unlocks": loading_picture_unlocks, "fades": fades}
         if staging:
             report["staging"] = staging
@@ -145,12 +149,27 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
     return report
 
 
+def package_tier_introductions(args: argparse.Namespace, staging: tuple[Path, Path, Path]) -> None:
+    catalogue = json.loads(args.quests.read_bytes())
+    selected, = [tier for tier in catalogue["tiers"] if tier["absolute_tier"] == args.introductions_tier]
+    definitions = {entry["name"]: dict(entry["properties"]) for entry in catalogue["quests"]}
+    for quest in selected["quests"]:
+        actor = definitions[quest]["quest_giver"]
+        if not actor.isascii() or not actor.replace("_", "").isalnum():
+            raise ValueError(f"invalid quest giver folder name {actor!r}")
+        locator = f"ql_a{selected['act']}t{selected['tier']:02}_conv_{actor}"
+        report = package(args.inventory, args.encoded_audio, args.output / actor, staging_sources=staging,
+                         quest_name=quest, locator_name=locator)
+        print(f"Packaged {report['lines']} original lines for {quest}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tmdl", type=Path)
     parser.add_argument("--install", type=Path)
     parser.add_argument("--locators", type=Path)
     parser.add_argument("--quests", type=Path, help="original story quest catalogue for the tier transition")
+    parser.add_argument("--introductions-tier", type=int, choices=(2,), help="batch the original tier 2 quest offers by actor")
     parser.add_argument("inventory", type=Path)
     parser.add_argument("encoded_audio", type=Path)
     parser.add_argument("output", type=Path)
@@ -159,5 +178,10 @@ if __name__ == "__main__":
     if any(staging_sources) and not all(staging_sources):
         parser.error("camera staging needs --tmdl, --install and --locators")
     staging = tuple(path.resolve(strict=True) for path in staging_sources) if all(staging_sources) else None
-    report = package(args.inventory, args.encoded_audio, args.output, staging_sources=staging, quests=args.quests)
-    print(f"Packaged {report['lines']} original Miles Welcome dialogue lines")
+    if args.introductions_tier:
+        if not staging or not args.quests:
+            parser.error("tier introductions require camera staging and --quests")
+        package_tier_introductions(args, staging)
+    else:
+        report = package(args.inventory, args.encoded_audio, args.output, staging_sources=staging, quests=args.quests)
+        print(f"Packaged {report['lines']} original Miles Welcome dialogue lines")
