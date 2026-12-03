@@ -951,6 +951,17 @@ interactions and 79 of its 84 quest definitions have direct bindings.
 The remaining five definitions stay in the catalogue for review with the
 original quest scripts. All named requirement references resolve.
 
+The second-tier offer build passed PSP CI at `0c9ab588`. Its local runtime
+is staged in `Runtime/OriginalTierTwoQuests`.
+
+`--followups-of 'Pig Apple Pie'` on the dialogue baker extracts all eight
+player-triggered follow-ups, records their original conditions and action
+indices, and retains their camera rig and speech cues. The separate cooking
+inventory exports all 32 recipes and 16 ingredients. The original apple pie
+uses two apples and one flour, with the quest reference and original dish ID
+in the catalogue. Both outputs are local preparation for the inventory,
+HUD and cooking runtime.
+
 ### EnvMain character shadows, quest marker and fog
 
 The shadow baker follows the `shadow` emitter in `pbarnyard.trb`. It exports

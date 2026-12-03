@@ -497,6 +497,15 @@ original ordered operations, named requirements and quest trigger bindings.
 python Ports/PSP/Tools/inventory_retail_quest_bindings.py Game/BarnyardPC/Workspace/Quests/story-quests.json Game/BarnyardPC/Workspace/EnvMain/interactions.json Game/BarnyardPC/Workspace/Quests/quest-bindings.json
 ```
 
+Export the original cooking table for the recipe book and ingredient checks.
+
+```powershell
+python Ports/PSP/Tools/inventory_retail_cooking.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/Quests/recipes.json
+```
+
+The report keeps the original title messages, ingredient order and repeated
+items, type, price, quest link and ingredient display scale.
+
 Host-tool dumps and converted PSP files belong in the ignored workspace:
 
 ```text
