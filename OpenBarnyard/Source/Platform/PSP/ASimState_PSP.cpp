@@ -229,6 +229,24 @@ void ASimState_PSP::RestoreMilesSpeakers()
 	m_Shadows.Update( m_MilesShadow, m_Miles.GetPosition(), m_Miles.GetFacing(), m_TerrainCollision );
 }
 
+void ASimState_PSP::CompleteMilesQuest()
+{
+	const auto* pCompletion = m_MilesWelcome.GetCompletion();
+	if ( pCompletion == TNULL || m_uiStoryTier != 1 || !m_MilesWelcome.HasReachedCompletion() )
+		return;
+
+	m_uiLoadingPictures |= pCompletion->uiLoadingPictureMask;
+	m_uiStoryTier = pCompletion->uiNextTier;
+	m_uiNumQuestAnimals = pCompletion->uiNumAnimals;
+	m_Miles.Unload();
+
+	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
+	rReport.bSimMilesLoaded = rReport.bSimMilesLighting = TFALSE;
+	rReport.uiSimStoryTier = m_uiStoryTier;
+	rReport.uiSimLoadingPictures = m_uiLoadingPictures;
+	rReport.uiSimQuestAnimals = m_uiNumQuestAnimals;
+}
+
 TRenderCamera_PSP ASimState_PSP::GetRenderCamera() const
 {
 	if ( !m_MilesWelcome.UsesStaging() )
@@ -284,11 +302,23 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 		ASetGameRuntimeFailedPath_PSP( m_Player.GetFailedPath() );
 		return TFALSE;
 	}
-	if ( !m_Miles.Load( pLighting ) )
+	if ( !m_Miles.Load( "miles", 1, pLighting ) )
 	{
 		ASetGameRuntimeFailedPath_PSP( m_Miles.GetFailedPath() );
 		m_Player.Unload();
 		return TFALSE;
+	}
+	if ( const auto* pCompletion = m_MilesWelcome.GetCompletion() )
+	{
+		for ( TUINT i = 0; i < pCompletion->uiNumAnimals; i++ )
+		{
+			ASimAnimal_PSP& rAnimal = m_aQuestAnimals[ i ];
+			if ( !rAnimal.Load( pCompletion->aszAnimals[ i ], pCompletion->uiNextTier, TNULL ) )
+			{
+				ASetGameRuntimeFailedPath_PSP( rAnimal.GetFailedPath() );
+				return TFALSE;
+			}
+		}
 	}
 	if ( !m_Shadows.Load() )
 	{
@@ -321,6 +351,10 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	rReport.vSimMilesPosition = m_Miles.GetPosition();
 	rReport.uiSimMilesDraws = rReport.uiSimMilesPoseUpdates = 0;
 	rReport.uiSimMilesWelcomeLine = 0;
+	rReport.uiSimStoryTier = m_uiStoryTier;
+	rReport.uiSimLoadingPictures = m_uiLoadingPictures;
+	rReport.uiSimQuestAnimals = 0;
+	rReport.uiSimQuestAnimalDraws = 0;
 	rReport.uiSimShadowDraws = rReport.uiSimMarkerDraws = 0;
 	rReport.uiSimFarmObjects = m_WindmillHelper.GetObjectCount();
 	rReport.uiSimFarmDraws = 0;
@@ -361,6 +395,8 @@ void ASimState_PSP::OnRemoval()
 	m_WindmillHelper.Unload();
 	m_Shadows.Unload();
 	m_Miles.Unload();
+	for ( ASimAnimal_PSP& rAnimal : m_aQuestAnimals )
+		rAnimal.Unload();
 	m_Player.Unload();
 	m_TerrainCollision.Unload();
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
@@ -368,6 +404,8 @@ void ASimState_PSP::OnRemoval()
 	rReport.uiSimFarmObjects = rReport.uiSimFarmDraws = 0;
 	rReport.uiSimFarmCollisionTriangles = 0;
 	rReport.uiSimMilesWelcomeLine = 0;
+	rReport.uiSimStoryTier = rReport.uiSimLoadingPictures = 0;
+	rReport.uiSimQuestAnimals = rReport.uiSimQuestAnimalDraws = 0;
 	AUnloadSimWorld_PSP();
 	BaseClass::OnRemoval();
 }
@@ -378,6 +416,7 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	const TBOOL bWasFading = m_MilesWelcome.IsFading();
 	m_MilesWelcome.Update( a_fDeltaTime );
 	UpdateMilesStaging( bWasStaged );
+	CompleteMilesQuest();
 	if ( m_MilesWelcome.IsFading() )
 	{
 		AGameStateController::GetSingleton()->SetOverlayParams( OVERLAY_3, { TUINT8( m_MilesWelcome.GetFadeAlpha() * 255.0f ), 0, 0, 0 } );
@@ -417,6 +456,17 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	m_Shadows.Update( m_PlayerShadow, rPosition, m_Player.GetFacing(), m_TerrainCollision );
 	if ( m_Miles.IsNearby() )
 		m_Shadows.Update( m_MilesShadow, m_Miles.GetPosition(), m_Miles.GetFacing(), m_TerrainCollision );
+	for ( TUINT i = 0; i < m_uiNumQuestAnimals; i++ )
+	{
+		ASimAnimal_PSP& rAnimal = m_aQuestAnimals[ i ];
+		if ( !rAnimal.Update( a_fDeltaTime, rPosition ) )
+		{
+			ASetGameRuntimeFailedPath_PSP( "envmain-quest-animal-pose" );
+			ASetGameRuntimePhase_PSP( "sim-world-failed" );
+		}
+		if ( rAnimal.IsNearby() )
+			m_Shadows.Update( m_aQuestShadows[ i ], rAnimal.GetPosition(), rAnimal.GetFacing(), m_TerrainCollision );
+	}
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	rReport.uiSimUpdates++;
 	rReport.uiSimMilesPoseUpdates = m_Miles.GetPoseUpdates();
@@ -449,10 +499,20 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	rReport.uiSimShadowDraws = m_Shadows.Render( m_PlayerShadow, rRenderer, oCamera );
 	if ( m_Miles.IsNearby() && m_Shadows.Render( m_MilesShadow, rRenderer, oCamera ) )
 		rReport.uiSimShadowDraws++;
+	for ( TUINT i = 0; i < m_uiNumQuestAnimals; i++ )
+		if ( m_aQuestAnimals[ i ].IsNearby() && m_Shadows.Render( m_aQuestShadows[ i ], rRenderer, oCamera ) )
+			rReport.uiSimShadowDraws++;
 	rReport.uiSimPlayerLightMaps = rReport.uiSimMilesLightMaps = 0;
 	rReport.uiSimPlayerDraws = m_Player.Render( rRenderer, oCamera, rReport.uiSimPlayerLightMaps );
 	rReport.uiSimMilesDraws = m_Miles.Render( rRenderer, oCamera, rReport.uiSimMilesLightMaps );
 	rReport.uiSimMarkerDraws = !m_MilesWelcome.IsActive() && m_Miles.RenderMarker( rRenderer, oCamera );
+	rReport.uiSimQuestAnimalDraws = 0;
+	for ( TUINT i = 0; i < m_uiNumQuestAnimals; i++ )
+	{
+		TUINT uiLightMaps = 0;
+		rReport.uiSimQuestAnimalDraws += m_aQuestAnimals[ i ].Render( rRenderer, oCamera, uiLightMaps );
+		rReport.uiSimMarkerDraws += m_aQuestAnimals[ i ].RenderMarker( rRenderer, oCamera );
+	}
 	if ( rReport.bSimFogActive )
 		rRenderer.ClearFog();
 	rReport.uiSimFrames++;

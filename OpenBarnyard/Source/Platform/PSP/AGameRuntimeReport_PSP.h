@@ -124,6 +124,10 @@ struct AGameRuntimeReport_PSP
 	TUINT uiSimFarmDraws;
 	TUINT uiSimFarmCollisionTriangles;
 	TUINT uiSimMilesWelcomeLine;
+	TUINT uiSimStoryTier;
+	TUINT uiSimLoadingPictures;
+	TUINT uiSimQuestAnimals;
+	TUINT uiSimQuestAnimalDraws;
 	TUINT uiSimSkyDraws;
 	TUINT uiSimTreesResident;
 	TUINT uiSimTreesDrawn;

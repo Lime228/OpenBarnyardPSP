@@ -18,7 +18,6 @@ using AnimalPopulation = AAnimalPopulationManager;
 
 static constexpr TCHAR s_szPopulationPath_PSP[] = "local:Data/Units/AnimalSpawn.trb";
 static constexpr TCHAR s_szLocatorPath_PSP[] = "local:Data/Terrain/EnvMain/envmain_skel.trb";
-static constexpr TCHAR s_szMilesRoot_PSP[] = "local:Data/Units/miles";
 static constexpr TFLOAT s_fAnimalUpdateDistance_PSP = 24.0f;
 
 static const TCHAR* AGetSpawnString_PSP( const TTRB& a_rTRB, const AnimalPopulation::StringTable& a_rTable, TINT a_iIndex )
@@ -79,7 +78,8 @@ static TBOOL AReadSimQuestLocator_PSP( ASimStart_PSP& a_rStart, const TCHAR* a_s
 	return TFALSE;
 }
 
-static TBOOL AReadMilesStart_PSP( TTRB& a_rTRB, ASimStart_PSP& a_rStart, TBOOL& a_rbHasMarker )
+static TBOOL AReadQuestAnimalStart_PSP( TTRB& a_rTRB, const TCHAR* a_szName, TUINT a_uiTier,
+                                       ASimStart_PSP& a_rStart, TBOOL& a_rbHasMarker )
 {
 	const auto* pSpawns = a_rTRB.CastSymbol<AnimalPopulation::Set<AnimalPopulation::QuestTierSpawn>>( "QuestTierSpawnSet" );
 	const auto* pTables = a_rTRB.CastSymbol<AnimalPopulation::StringTable>( "StringMappingTables" );
@@ -92,25 +92,22 @@ static TBOOL AReadMilesStart_PSP( TTRB& a_rTRB, ASimStart_PSP& a_rStart, TBOOL& 
 	for ( TINT i = 1; i < pSpawns->iNumEntries; i++ )
 	{
 		const AnimalPopulation::QuestTierSpawn& rEntry = pSpawns->pEntries[ i ];
-		if ( rEntry.uiTier != 1 )
-			continue;
-
-		const TCHAR* szQuest = AGetSpawnString_PSP( a_rTRB, pTables[ AnimalPopulation::STRINGTABLE_QUEST ], rEntry.uiQuest );
-		if ( szQuest == TNULL || TStringManager::String8Compare( szQuest, "Miles Welcome" ) != 0 )
+		if ( rEntry.uiTier != a_uiTier )
 			continue;
 
 		const AnimalPopulation::SpawnData& rSpawn = rEntry.oSpawn;
-		const TCHAR* szUnit = AGetSpawnString_PSP( a_rTRB, pTables[ AnimalPopulation::STRINGTABLE_UNITTYPE ], rSpawn.iType );
 		const TCHAR* szName = AGetSpawnString_PSP( a_rTRB, pTables[ AnimalPopulation::STRINGTABLE_UNITNAME ], rSpawn.iName );
+		if ( szName == TNULL || TStringManager::String8Compare( szName, a_szName ) != 0 )
+			continue;
+		const TCHAR* szUnit = AGetSpawnString_PSP( a_rTRB, pTables[ AnimalPopulation::STRINGTABLE_UNITTYPE ], rSpawn.iType );
 		const TCHAR* szNetwork = AGetSpawnString_PSP( a_rTRB, pTables[ AnimalPopulation::STRINGTABLE_NETWORK ], rSpawn.iNetwork );
 		const TCHAR* szGoal = AGetSpawnString_PSP( a_rTRB, pTables[ AnimalPopulation::STRINGTABLE_GOAL ], rSpawn.iGoal );
-		if ( szUnit == TNULL || TStringManager::String8Compare( szUnit, "miles" ) != 0 ||
-		     szName == TNULL || TStringManager::String8Compare( szName, "miles" ) != 0 ||
+		if ( szUnit == TNULL || TStringManager::String8Compare( szUnit, a_szName ) != 0 ||
 		     szNetwork == TNULL || TStringManager::String8Compare( szNetwork, "park2" ) != 0 )
 			return TFALSE;
 
 		TCHAR szLocator[ 32 ];
-		TStringManager::String8Format( szLocator, TARRAYSIZE( szLocator ), "ql_a1t01_%s", szName );
+		TStringManager::String8Format( szLocator, TARRAYSIZE( szLocator ), "ql_a1t%02u_%s", a_uiTier, szName );
 		a_rbHasMarker = HASANYFLAG( rSpawn.uiMarkerFlags, AnimalPopulation::MARKERTYPE_EXCLAMATION );
 		// Match PlaceUnit: the visible quest locator takes priority over the network goal.
 		if ( AReadSimQuestLocator_PSP( a_rStart, szLocator ) )
@@ -121,27 +118,29 @@ static TBOOL AReadMilesStart_PSP( TTRB& a_rTRB, ASimStart_PSP& a_rStart, TBOOL& 
 	return TFALSE;
 }
 
-TBOOL ASimAnimal_PSP::Load( const TSkinLighting_PSP* a_pLighting )
+TBOOL ASimAnimal_PSP::Load( const TCHAR* a_szName, TUINT a_uiTier, const TSkinLighting_PSP* a_pLighting )
 {
 	Unload();
+	TStringManager::String8Copy( m_szPath, s_szPopulationPath_PSP, TARRAYSIZE( m_szPath ) );
 	// Older staged runtimes contain only the player and terrain.
 	TFile* pFile = TFile::Create( s_szPopulationPath_PSP, TFILEMODE_READ | TFILEMODE_NOBUFFER );
 	if ( pFile == TNULL )
-		return TTRUE;
+		return a_uiTier == 1;
 	pFile->Destroy();
 
 	ASimStart_PSP oStart;
 	TBOOL bHasMarker = TFALSE;
-	TStringManager::String8Copy( m_szPath, s_szPopulationPath_PSP, TARRAYSIZE( m_szPath ) );
 	{
 		TTRB oPopulation;
 		if ( oPopulation.Load( s_szPopulationPath_PSP ) != TTRB::ERROR_OK || oPopulation.GetSymbolTable() == TNULL ||
-		     !AReadMilesStart_PSP( oPopulation, oStart, bHasMarker ) )
+		     !AReadQuestAnimalStart_PSP( oPopulation, a_szName, a_uiTier, oStart, bHasMarker ) )
 			return TFALSE;
 	}
 
 	const TSIZE uiPathCapacity = TARRAYSIZE( m_szPath );
-	if ( !m_Model.LoadRig( s_szMilesRoot_PSP, m_szPath, uiPathCapacity ) )
+	TCHAR szRoot[ 40 ];
+	TStringManager::String8Format( szRoot, TARRAYSIZE( szRoot ), "local:Data/Units/%s", a_szName );
+	if ( !m_Model.LoadRig( szRoot, m_szPath, uiPathCapacity ) )
 	{
 		Unload();
 		return TFALSE;
@@ -151,10 +150,10 @@ TBOOL ASimAnimal_PSP::Load( const TSkinLighting_PSP* a_pLighting )
 	m_Model.SetTransform( m_vPosition, m_vFacing );
 	m_Model.SetLighting( a_pLighting );
 	const TAnimationClipFactory_PSP oFactory;
-	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/idle.panm", s_szMilesRoot_PSP );
+	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/idle.panm", szRoot );
 	if ( !oFactory.CreateAnimationFromFile( m_Idle, m_Model.GetSkeleton(), m_szPath ) || !m_Idle.IsLooping() ||
-	     !m_Model.LoadMeshes( s_szMilesRoot_PSP, m_szPath, uiPathCapacity ) || !m_Model.UpdatePose( m_Idle, 0 ) ||
-	     ( bHasMarker && !LoadMarker() ) )
+	     !m_Model.LoadMeshes( szRoot, m_szPath, uiPathCapacity ) || !m_Model.UpdatePose( m_Idle, 0 ) ||
+	     ( bHasMarker && !LoadMarker( szRoot ) ) )
 	{
 		Unload();
 		return TFALSE;
@@ -164,10 +163,10 @@ TBOOL ASimAnimal_PSP::Load( const TSkinLighting_PSP* a_pLighting )
 	return TTRUE;
 }
 
-TBOOL ASimAnimal_PSP::LoadMarker()
+TBOOL ASimAnimal_PSP::LoadMarker( const TCHAR* a_szRoot )
 {
 	const TSIZE uiPathCapacity = TARRAYSIZE( m_szPath );
-	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/exclamation.psmk", s_szMilesRoot_PSP );
+	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/exclamation.psmk", a_szRoot );
 	TFile* pFile = TFile::Create( m_szPath, TFILEMODE_READ | TFILEMODE_NOBUFFER );
 	if ( pFile == TNULL )
 		return TTRUE;
@@ -183,12 +182,12 @@ TBOOL ASimAnimal_PSP::LoadMarker()
 		return TFALSE;
 
 	const TModelFactory_PSP oModelFactory;
-	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/exclamation.pmes", s_szMilesRoot_PSP );
+	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/exclamation.pmes", a_szRoot );
 	if ( !oModelFactory.CreateModelFromFile( m_MarkerModel, m_szPath ) )
 		return TFALSE;
 
 	const TTextureFactory_PSP oTextureFactory;
-	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/exclamation.ptex", s_szMilesRoot_PSP );
+	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/exclamation.ptex", a_szRoot );
 	if ( !oTextureFactory.CreateTextureFromFile( m_MarkerTexture, m_szPath ) )
 		return TFALSE;
 

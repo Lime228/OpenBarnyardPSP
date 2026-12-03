@@ -91,7 +91,7 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.uiControllerNonZeroButtonSamples = rController.GetNonZeroButtonSamples_PSP();
 	}
 
-	static TCHAR s_aReportBuffer_PSP[ 5376 ];
+	static TCHAR s_aReportBuffer_PSP[ 5504 ];
 	TCHAR szActorDraws[ AGameRuntimeReport_PSP::MAX_OPENING_SHOTS * 11 + 1 ];
 	TCHAR szContinuationDraws[ sizeof( szActorDraws ) ];
 	TSIZE uiActorOffset = 0;
@@ -108,7 +108,7 @@ void AWriteGameRuntimeReport_PSP()
 	const TINT iLength = std::snprintf(
 		s_aReportBuffer_PSP,
 		TARRAYSIZE( s_aReportBuffer_PSP ),
-		"version=35\n"
+		"version=36\n"
 		"phase=%s\n"
 		"engine=%d\n"
 		"application=%d\n"
@@ -243,6 +243,10 @@ void AWriteGameRuntimeReport_PSP()
 		"sim_farm_draws=%u\n"
 		"sim_farm_collision_triangles=%u\n"
 		"sim_miles_welcome_line=%u\n"
+		"sim_story_tier=%u\n"
+		"sim_loading_pictures=%02x\n"
+		"sim_quest_animals=%u\n"
+		"sim_quest_animal_draws=%u\n"
 		"sim_sky_draws=%u\n"
 		"sim_trees_resident=%u\n"
 		"sim_trees_drawn=%u\n"
@@ -452,6 +456,10 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.uiSimFarmDraws,
 		s_GameRuntimeReport_PSP.uiSimFarmCollisionTriangles,
 		s_GameRuntimeReport_PSP.uiSimMilesWelcomeLine,
+		s_GameRuntimeReport_PSP.uiSimStoryTier,
+		s_GameRuntimeReport_PSP.uiSimLoadingPictures,
+		s_GameRuntimeReport_PSP.uiSimQuestAnimals,
+		s_GameRuntimeReport_PSP.uiSimQuestAnimalDraws,
 		s_GameRuntimeReport_PSP.uiSimSkyDraws,
 		s_GameRuntimeReport_PSP.uiSimTreesResident,
 		s_GameRuntimeReport_PSP.uiSimTreesDrawn,

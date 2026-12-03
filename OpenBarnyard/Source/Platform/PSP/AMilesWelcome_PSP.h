@@ -7,6 +7,16 @@
 class AMilesWelcome_PSP
 {
 public:
+	static constexpr TUINT MAX_TIER_ANIMALS = 3;
+
+	struct Completion
+	{
+		TUINT32 uiLoadingPictureMask;
+		TUINT32 uiNextTier;
+		TUINT32 uiNumAnimals;
+		TCHAR aszAnimals[ MAX_TIER_ANIMALS ][ 16 ];
+	};
+
 	struct Camera
 	{
 		Toshi::TVector3 vPosition;
@@ -32,6 +42,8 @@ public:
 	TUINT GetLine() const { return m_ePhase == SPEAKING ? m_uiLine + 1 : 0; }
 	const Staging* GetStaging() const { return m_bHasStaging ? &m_Staging : TNULL; }
 	const Camera& GetActiveCamera() const { return m_Staging.aCameras[ m_aSpeech[ m_uiLine ].uiSpeaker == 0 ? 1 : 0 ]; }
+	const Completion* GetCompletion() const { return m_bHasCompletion ? &m_Completion : TNULL; }
+	TBOOL HasReachedCompletion() const { return m_ePhase == FADE_EXIT_IN || m_ePhase == COMPLETED; }
 
 private:
 	enum Phase
@@ -61,6 +73,7 @@ private:
 	Speech m_aSpeech[ MAX_LINES ];
 	ASpeechDialog m_Dialog;
 	Staging m_Staging;
+	Completion m_Completion;
 	TWCHAR m_wszLine[ 512 ];
 	TFLOAT m_aFadeSeconds[ NUM_FADES ];
 	TFLOAT m_fFadeElapsed = 0.0f;
@@ -69,4 +82,5 @@ private:
 	Phase m_ePhase = WAITING;
 	TBOOL m_bHasStaging = TFALSE;
 	TBOOL m_bHasFades = TFALSE;
+	TBOOL m_bHasCompletion = TFALSE;
 };

@@ -5,7 +5,7 @@
 class ASimAnimal_PSP
 {
 public:
-	TBOOL Load( const Toshi::TSkinLighting_PSP* a_pLighting );
+	TBOOL Load( const TCHAR* a_szName, TUINT a_uiTier, const Toshi::TSkinLighting_PSP* a_pLighting );
 	void Unload();
 	void SetPlacement( const Toshi::TVector4& a_rPosition, const Toshi::TVector4& a_rFacing );
 	TBOOL Update( TFLOAT a_fDeltaTime, const Toshi::TVector4& a_rPlayerPosition );
@@ -21,7 +21,7 @@ public:
 	TUINT GetPoseUpdates() const { return m_uiPoseUpdates; }
 
 private:
-	TBOOL LoadMarker();
+	TBOOL LoadMarker( const TCHAR* a_szRoot );
 
 	ASimModel_PSP m_Model;
 	Toshi::TAnimationClip_PSP m_Idle;

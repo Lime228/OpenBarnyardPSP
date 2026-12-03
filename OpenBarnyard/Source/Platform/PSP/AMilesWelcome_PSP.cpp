@@ -14,6 +14,33 @@ TOSHI_NAMESPACE_USING
 
 static constexpr TCHAR s_szMilesWelcomeRoot_PSP[] = "local:Data/Interactions/MilesWelcome";
 
+static TBOOL AValidateMilesCompletion_PSP( const AMilesWelcome_PSP::Completion& a_rCompletion )
+{
+	static constexpr TUINT32 uiValidLoadingPictureMask = ( 1U << 13 ) - 1;
+	if ( a_rCompletion.uiNextTier != 2 || a_rCompletion.uiNumAnimals == 0 ||
+	     a_rCompletion.uiNumAnimals > TARRAYSIZE( a_rCompletion.aszAnimals ) ||
+	     a_rCompletion.uiLoadingPictureMask == 0 || ( a_rCompletion.uiLoadingPictureMask & ~uiValidLoadingPictureMask ) != 0 )
+		return TFALSE;
+
+	for ( TUINT i = 0; i < a_rCompletion.uiNumAnimals; i++ )
+	{
+		const auto& rName = a_rCompletion.aszAnimals[ i ];
+		TSIZE uiLength = 0;
+		for ( ; uiLength < TARRAYSIZE( rName ) && rName[ uiLength ] != '\0'; uiLength++ )
+		{
+			const TCHAR c = rName[ uiLength ];
+			if ( !( c >= 'a' && c <= 'z' ) && !( c >= '0' && c <= '9' ) && c != '_' )
+				return TFALSE;
+		}
+		if ( uiLength == 0 || uiLength == TARRAYSIZE( rName ) )
+			return TFALSE;
+		for ( TUINT k = 0; k < i; k++ )
+			if ( TStringManager::String8Compare( rName, a_rCompletion.aszAnimals[ k ] ) == 0 )
+				return TFALSE;
+	}
+	return TTRUE;
+}
+
 const TCHAR* AMilesWelcome_PSP::GetDataPath()
 {
 	return "local:Data/Interactions/MilesWelcome/dialogue.psmw";
@@ -25,25 +52,29 @@ TBOOL AMilesWelcome_PSP::Load()
 	m_uiLines = 0;
 	m_bHasStaging = TFALSE;
 	m_bHasFades = TFALSE;
+	m_bHasCompletion = TFALSE;
 	TFile* pFile = TFile::Create( GetDataPath(), TFILEMODE_READ | TFILEMODE_NOBUFFER );
 	if ( pFile == TNULL )
 		return TTRUE;
 
 	static_assert( sizeof( Speech ) == 12 );
 	static_assert( sizeof( Staging ) == 72 );
+	static_assert( sizeof( Completion ) == 60 );
 	TUINT32 aHeader[ 3 ];
 	TBOOL bRead = pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
-	              aHeader[ 0 ] == 0x574d5350 && aHeader[ 1 ] >= 1 && aHeader[ 1 ] <= 3 &&
+	              aHeader[ 0 ] == 0x574d5350 && aHeader[ 1 ] >= 1 && aHeader[ 1 ] <= 4 &&
 	              aHeader[ 2 ] > 0 && aHeader[ 2 ] <= MAX_LINES;
 	if ( bRead )
 	{
 		const TSIZE uiBytes = aHeader[ 2 ] * sizeof( Speech );
 		const TSIZE uiStagingBytes = aHeader[ 1 ] >= 2 ? sizeof( Staging ) : 0;
 		const TSIZE uiFadeBytes = aHeader[ 1 ] >= 3 ? sizeof( m_aFadeSeconds ) : 0;
-		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes + uiStagingBytes + uiFadeBytes &&
+		const TSIZE uiCompletionBytes = aHeader[ 1 ] >= 4 ? sizeof( Completion ) : 0;
+		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes + uiStagingBytes + uiFadeBytes + uiCompletionBytes &&
 		        pFile->Read( m_aSpeech, uiBytes ) == uiBytes &&
 		        ( uiStagingBytes == 0 || pFile->Read( &m_Staging, uiStagingBytes ) == uiStagingBytes ) &&
-		        ( uiFadeBytes == 0 || pFile->Read( m_aFadeSeconds, uiFadeBytes ) == uiFadeBytes );
+		        ( uiFadeBytes == 0 || pFile->Read( m_aFadeSeconds, uiFadeBytes ) == uiFadeBytes ) &&
+		        ( uiCompletionBytes == 0 || pFile->Read( &m_Completion, uiCompletionBytes ) == uiCompletionBytes );
 	}
 	pFile->Destroy();
 	if ( !bRead )
@@ -77,8 +108,11 @@ TBOOL AMilesWelcome_PSP::Load()
 			if ( !TMath::IsFinite( fSeconds ) || fSeconds <= 0.0f )
 				return TFALSE;
 	}
+	if ( aHeader[ 1 ] >= 4 && !AValidateMilesCompletion_PSP( m_Completion ) )
+		return TFALSE;
 	m_bHasStaging = aHeader[ 1 ] >= 2;
 	m_bHasFades = aHeader[ 1 ] >= 3;
+	m_bHasCompletion = aHeader[ 1 ] >= 4;
 	m_uiLines = aHeader[ 2 ];
 	return TTRUE;
 }

@@ -43,11 +43,13 @@ private:
 	void UpdateMilesStaging( TBOOL a_bWasStaged );
 	void StageMilesConversation();
 	void RestoreMilesSpeakers();
+	void CompleteMilesQuest();
 	Toshi::TRenderCamera_PSP GetRenderCamera() const;
 
 	Toshi::TSkinLighting_PSP m_Lighting;
 	ASimPlayer_PSP m_Player;
 	ASimAnimal_PSP m_Miles;
+	ASimAnimal_PSP m_aQuestAnimals[ AMilesWelcome_PSP::MAX_TIER_ANIMALS ];
 	AMilesWelcome_PSP m_MilesWelcome;
 	SavedSpeaker m_SavedPlayer;
 	SavedSpeaker m_SavedMiles;
@@ -55,6 +57,7 @@ private:
 	AWindmillHelper_PSP m_WindmillHelper;
 	AShadowManager_PSP::Shadow m_PlayerShadow;
 	AShadowManager_PSP::Shadow m_MilesShadow;
+	AShadowManager_PSP::Shadow m_aQuestShadows[ AMilesWelcome_PSP::MAX_TIER_ANIMALS ];
 	ATerrainCollision_PSP m_TerrainCollision;
 	Toshi::TRenderCamera_PSP m_Camera;
 	Toshi::TVector3 m_vCameraOrbitPosition;
@@ -64,5 +67,8 @@ private:
 	TerrainRow m_aTerrainRows[ ATerrainCollision_PSP::MAX_CATALOG_CELLS ] = {};
 	TUINT m_uiTerrainRowCount = 0;
 	TUINT m_uiTerrainRow = 0;
+	TUINT m_uiStoryTier = 1;
+	TUINT m_uiLoadingPictures = BITFLAG( 0 ); // How to Move is available when a new game starts.
+	TUINT m_uiNumQuestAnimals = 0;
 	TINT m_iRejectedTerrainSection = -1;
 };
