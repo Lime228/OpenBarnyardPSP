@@ -894,11 +894,11 @@ speak. The converter reads the four one-second fades from the original
 activities. The PSP uses the game-state overlay and swaps the camera and
 both actor transforms at full black. The first reply begins after the
 opening fade in. Interaction and movement resume after the last fade in.
-Actor animations, the loading-picture unlock flags and quest completion
-still need their original activities in the PSP runtime.
+The actor speaking animations and bubble transitions are future work.
 
 ```powershell
-python Ports/PSP/Tools/package_retail_miles_welcome.py --tmdl <TMDL.exe> --install Game/BarnyardPC/Install --locators Game/BarnyardPC/Workspace/EnvMain/envmain-locators.json Game/BarnyardPC/Workspace/EnvMain/interactions.json Game/BarnyardPC/Workspace/AudioBanks/Encoded Game/BarnyardPC/Workspace/EnvMain/MilesWelcome
+python Ports/PSP/Tools/package_retail_miles_welcome.py --tmdl <TMDL.exe> --install Game/BarnyardPC/Install --locators Game/BarnyardPC/Workspace/EnvMain/envmain-locators.json --quests Game/BarnyardPC/Workspace/Quests/story-quests.json Game/BarnyardPC/Workspace/EnvMain/interactions.json Game/BarnyardPC/Workspace/AudioBanks/Encoded Game/BarnyardPC/Workspace/EnvMain/MilesWelcome
+python Ports/PSP/Tools/package_retail_sim_animals.py --tmdl <TMDL.exe> --tier 2 Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/AnimalsTier2
 ```
 
 `StageOriginalGame.ps1 -MainGameAnimals` picks up the dialogue catalog and
@@ -920,8 +920,19 @@ staged in `Runtime/OriginalMilesFades` with its version 3 dialogue catalog.
 `inventory_retail_quests.py` exports the quest definitions and progression
 order to `Workspace/Quests/story-quests.json`. The PC `Miles Welcome` quest
 occupies Act 1 tier 1 by itself. Tier 2 contains `Ben Welcome`, `Pig Apple Pie`
-and `Duke Farmer Alert` in that source order. The catalog is for the host
-tools. Story progression still needs the PSP runtime to consume it.
+and `Duke Farmer Alert` in that source order. Pass the catalogue with
+`--quests` to bake a version 4 dialogue pack with this transition and the three
+loading picture flags. Bake all three actors with `package_retail_sim_animals.py
+--tier 2`, targeting `Workspace/EnvMain/AnimalsTier2`. `StageOriginalGame.ps1`
+copies their models, marker and idle clips when the dialogue requires them.
+
+At full black before the final fade in, the first quest despawns quest Miles
+and enables Ben, Pig and Duke at the original `ql_a1t02_*` locators. The
+three actors reuse the distance-gated pose updates, original markers and
+ground shadows. The runtime report records `sim_story_tier=2`,
+`sim_loading_pictures=0f` and `sim_quest_animals=3` after the transition.
+The next quests still need their interactions and objectives, and the loader
+still needs to select from the unlocked pictures on later game loads.
 
 ### EnvMain character shadows, quest marker and fog
 
