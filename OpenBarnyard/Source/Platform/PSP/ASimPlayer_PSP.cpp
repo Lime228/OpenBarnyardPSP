@@ -118,7 +118,8 @@ void ASimPlayer_PSP::UpdateTurning( TFLOAT a_fStep )
 void ASimPlayer_PSP::SetPlacement( const TVector4& a_rPosition, const TVector4& a_rFacing )
 {
 	m_vPosition = a_rPosition;
-	m_vFacing = m_vDesiredFacing = a_rFacing;
+	m_vFacing = a_rFacing;
+	m_vDesiredFacing = a_rFacing;
 	m_fSpeed = m_fTurnSpeed = m_fMeasuredSpeed = 0.0f;
 	m_Model.SetTransform( m_vPosition, m_vFacing );
 }
