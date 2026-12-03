@@ -98,6 +98,7 @@ def bake_animal(tool: Path, install: Path, spawn: dict, output: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tmdl", type=Path, required=True)
+    parser.add_argument("--tier", type=int, default=1, help="original absolute story tier")
     parser.add_argument("install", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
@@ -106,21 +107,27 @@ def main() -> None:
         (tool.parent / "Logs").mkdir(exist_ok=True)
         install = args.install.resolve(strict=True)
         output = args.output.resolve()
+        if output.is_relative_to(install):
+            raise ValueError("output must be outside the retail installation")
         output.mkdir(parents=True, exist_ok=True)
         source = retail_file(install, POPULATION)
         with tempfile.TemporaryDirectory(prefix="spawns-", dir=output) as directory:
             symbols = run_export(tool, "-psp-symbols", source, Path(directory) / "symbols.json")
             records = read_population(source, symbols)["quest_tier_spawns"]
-        spawn, = [record for record in records if record["absolute_tier"] == 1 and record["quest"] == "Miles Welcome"]
-        actor = bake_animal(tool, install, spawn, output / spawn["name"])
+        spawns = [record for record in records if record["absolute_tier"] == args.tier
+                  and record["network"] == "park2" and record["marker_flags"] & 1]
+        if not spawns or len({spawn["name"] for spawn in spawns}) != len(spawns):
+            raise ValueError(f"expected distinct outdoor quest givers in original tier {args.tier}")
+        animals = [bake_animal(tool, install, spawn, output / spawn["name"]) for spawn in spawns]
         manifest = output / "sim_animals.json"
         pending = manifest.with_suffix(".tmp")
-        pending.write_text(json.dumps({"version": 1, "source": POPULATION, "animals": [actor]}, indent=2) + "\n",
+        pending.write_text(json.dumps({"version": 1, "source": POPULATION, "animals": animals}, indent=2) + "\n",
                            encoding="utf-8")
         pending.replace(manifest)
     except (IndexError, KeyError, OSError, ValueError, struct.error, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"Story animal package failed: {error}\n")
-    print(f"Baked {len(actor['meshes'])} original meshes and {len(actor['clips'])} base clips for {spawn['name']}")
+    for animal in animals:
+        print(f"Baked {len(animal['meshes'])} original meshes and {len(animal['clips'])} base clips for {animal['spawn']['name']}")
 
 
 if __name__ == "__main__":

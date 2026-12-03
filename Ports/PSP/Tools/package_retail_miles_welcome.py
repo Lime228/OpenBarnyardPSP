@@ -15,9 +15,31 @@ from convert_placed_terrain_cell import GLOBAL_LOCATOR_TRANSFORM
 from inventory_frontend_instances import load_locator_dump
 from inventory_retail_models import run_export
 from inventory_retail_sequence import retail_file
+from package_retail_instruction_pictures import original_pictures
 
 
 STAGING_BONES = ("char_01", "char_02", "cam_c01_a01", "targ_c01_a01", "cam_c01_a02", "targ_c01_a02")
+QUEST_NAME = "Miles Welcome"
+
+
+def prepare_completion(quests: Path, unlocks: list[str]) -> dict:
+    catalogue = json.loads(quests.read_bytes())
+    current, following = catalogue["tiers"][:2]
+    if current["quests"] != [QUEST_NAME] or current["absolute_tier"] != 1 or following["absolute_tier"] != 2:
+        raise ValueError(f"unexpected original progression after {QUEST_NAME}")
+    definitions = {entry["name"]: dict(entry["properties"]) for entry in catalogue["quests"]}
+    animals = [definitions[name]["quest_giver"] for name in following["quests"]]
+    if not 1 <= len(animals) <= 3 or len(set(animals)) != len(animals):
+        raise ValueError("unsupported number of next-tier quest givers")
+    if any(not name.isascii() or name != name.lower() or not name.replace("_", "").isalnum() or len(name) >= 16
+           for name in animals):
+        raise ValueError("invalid next-tier quest giver name")
+    loader = Path(__file__).resolve().parents[3] / "OpenBarnyard/Source/Helpers/AGameLoader.cpp"
+    pictures = original_pictures(loader)
+    if not unlocks or any(name not in pictures for name in unlocks):
+        raise ValueError("unknown original loading picture in Miles Welcome")
+    mask = sum(1 << pictures.index(name) for name in set(unlocks))
+    return {"next_tier": following["absolute_tier"], "animals": animals, "loading_picture_mask": mask}
 
 
 def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Path) -> dict:
@@ -43,7 +65,7 @@ def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Pa
 
 
 def package(inventory: Path, encoded_audio: Path, output: Path,
-            *, staging_sources: tuple[Path, Path, Path] | None = None) -> dict:
+            *, staging_sources: tuple[Path, Path, Path] | None = None, quests: Path | None = None) -> dict:
     data = json.loads(inventory.read_bytes())
     interaction, = [entry for entry in data["interactions"]
                     if "Miles Welcome Quest Not Given" in dict(entry["properties"]).get("requirements", ())]
@@ -51,6 +73,7 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
     fades_before_speech = []
     fades_after_speech = []
     loading_picture_unlocks = []
+    completes_quest = False
     for index in interaction["activity_indices"]:
         activity = data["activities"][index]
         props = dict(activity["properties"])
@@ -66,6 +89,9 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
             picture, = props["arguments"]
             loading_picture_unlocks.append(picture)
             continue
+        if (activity["type"] == "quest" and props.get("name") == QUEST_NAME
+                and props.get("forcestate") == "completed" and len(fades_after_speech) == 1):
+            completes_quest = True
         if activity["type"] != "speech":
             continue
         if fades_after_speech:
@@ -79,16 +105,28 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
         if [fade["direction"] for fade in fades] != ["out", "in"]:
             raise ValueError("expected a fade out and in on each side of the original conversation")
     fades = fades_before_speech + fades_after_speech
+    completion = None
+    if quests:
+        if not staging_sources or not completes_quest:
+            raise ValueError("quest completion requires staging and the original completion activity")
+        completion = prepare_completion(quests, loading_picture_unlocks)
 
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="miles-welcome-", dir=output) as name:
         scratch = Path(name)
         staging = prepare_staging(*staging_sources, scratch) if staging_sources else None
-        payload = struct.pack("<4sII", b"PSMW", 3 if staging else 1, len(speech))
+        version = 3 if staging else 1
+        if completion:
+            version = 4
+        payload = struct.pack("<4sII", b"PSMW", version, len(speech))
         payload += b"".join(struct.pack("<IiI", *entry) for entry in speech)
         if staging:
             payload += b"".join(struct.pack("<3f", *staging["positions"][bone]) for bone in STAGING_BONES)
             payload += struct.pack("<4f", *(fade["seconds"] for fade in fades))
+        if completion:
+            animals = completion["animals"]
+            payload += struct.pack("<III", completion["loading_picture_mask"], completion["next_tier"], len(animals))
+            payload += struct.pack("<16s16s16s", *(name.encode("ascii") for name in animals + [""] * (3 - len(animals))))
         (scratch / "dialogue.psmw").write_bytes(payload)
         files = {"dialogue.psmw": len(payload)}
         for cue in sorted({cue for _, cue, _ in speech if cue >= 0}):
@@ -100,6 +138,8 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
                   "loading_picture_unlocks": loading_picture_unlocks, "fades": fades}
         if staging:
             report["staging"] = staging
+        if completion:
+            report["completion"] = completion
         (scratch / "dialogue.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         publish_outputs([(scratch / filename, output / filename) for filename in [*files, "dialogue.json"]])
     return report
@@ -110,6 +150,7 @@ if __name__ == "__main__":
     parser.add_argument("--tmdl", type=Path)
     parser.add_argument("--install", type=Path)
     parser.add_argument("--locators", type=Path)
+    parser.add_argument("--quests", type=Path, help="original story quest catalogue for the tier transition")
     parser.add_argument("inventory", type=Path)
     parser.add_argument("encoded_audio", type=Path)
     parser.add_argument("output", type=Path)
@@ -118,5 +159,5 @@ if __name__ == "__main__":
     if any(staging_sources) and not all(staging_sources):
         parser.error("camera staging needs --tmdl, --install and --locators")
     staging = tuple(path.resolve(strict=True) for path in staging_sources) if all(staging_sources) else None
-    report = package(args.inventory, args.encoded_audio, args.output, staging_sources=staging)
+    report = package(args.inventory, args.encoded_audio, args.output, staging_sources=staging, quests=args.quests)
     print(f"Packaged {report['lines']} original Miles Welcome dialogue lines")

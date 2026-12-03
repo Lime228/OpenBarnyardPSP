@@ -1183,6 +1183,29 @@ if ($SS01AfterCharacterSetupDirectory) {
     }
 }
 
+function Copy-OriginalQuestAnimal($animal, $animalRoot) {
+    $animalName = $animal.spawn.name
+    if ($animalName -cnotmatch '^[a-z0-9_]{1,15}$' -or $animal.spawn.type -cne $animalName -or
+        $animal.spawn.network -cne 'park2' -or $animal.meshes.Count -ne 2 -or $animal.idle -cnotmatch '^clip-[0-9]{3}\.panm$') {
+        throw "Invalid original quest animal manifest for $animalName."
+    }
+    $sourceRoot = Join-Path $animalRoot $animalName
+    $destination = Join-Path $runtimePath "Data\Units\$animalName"
+    $names = @('skeleton.pskl', 'mesh-000.pmes', 'mesh-001.pmes', 'mesh-000.ptex', 'mesh-001.ptex', $animal.idle)
+    if ($animal.marker_files) { $names += @('exclamation.psmk', 'exclamation.pmes', 'exclamation.ptex') }
+    foreach ($name in $names) {
+        $source = Get-Item -LiteralPath (Join-Path $sourceRoot $name)
+        if ($source.PSIsContainer -or $source.Length -le 0 -or $source.Length -ne $animal.files.$name) {
+            throw "Invalid original quest animal asset $animalName/$name."
+        }
+    }
+    New-Item -ItemType Directory -Force -Path $destination | Out-Null
+    foreach ($name in $names) {
+        $target = if ($name -ceq $animal.idle) { 'idle.panm' } else { $name }
+        Copy-Item -LiteralPath (Join-Path $sourceRoot $name) -Destination (Join-Path $destination $target) -Force
+    }
+}
+
 function Copy-OriginalTerrainPack($directory, $destination) {
     $ss01Index = Join-Path $directory 'terrain.ptld'
     $index = [IO.File]::ReadAllBytes($ss01Index)
@@ -1425,28 +1448,13 @@ if ($MainGameScene) {
         }
         $animal = $population.animals[0]
         if ($animal.spawn.name -cne 'miles' -or $animal.spawn.quest -cne 'Miles Welcome' -or $animal.spawn.absolute_tier -ne 1 -or
-            $animal.spawn.network -cne 'park2' -or $animal.model -ine 'Data/Models/SIM_miles.trb' -or
-            $animal.meshes.Count -ne 2 -or $animal.idle -cnotmatch '^clip-[0-9]{3}\.panm$') {
+            $animal.model -ine 'Data/Models/SIM_miles.trb') {
             throw 'Invalid original Miles gameplay asset manifest.'
         }
-        $sourceRoot = Join-Path $animalRoot $animal.spawn.name
-        $destination = Join-Path $runtimePath "Data\Units\$($animal.spawn.name)"
-        New-Item -ItemType Directory -Force -Path $destination | Out-Null
-        $names = @('skeleton.pskl', 'mesh-000.pmes', 'mesh-001.pmes', 'mesh-000.ptex', 'mesh-001.ptex', $animal.idle)
-        if ($animal.marker_files) { $names += @('exclamation.psmk', 'exclamation.pmes', 'exclamation.ptex') }
-        foreach ($name in $names) {
-            $source = Get-Item -LiteralPath (Join-Path $sourceRoot $name)
-            if ($source.PSIsContainer -or $source.Length -le 0 -or $source.Length -ne $animal.files.$name) {
-                throw "Invalid original Miles asset $name."
-            }
-        }
-        foreach ($name in $names) {
-            $target = if ($name -ceq $animal.idle) { 'idle.panm' } else { $name }
-            Copy-Item -LiteralPath (Join-Path $sourceRoot $name) -Destination (Join-Path $destination $target) -Force
-        }
+        Copy-OriginalQuestAnimal $animal $animalRoot
         if ($skinLighting) {
             Copy-Item -LiteralPath (Join-Path $skinLightingRoot 'miles.pslm') `
-                      -Destination (Join-Path $destination 'skin-light.pslm') -Force
+                      -Destination (Join-Path $runtimePath 'Data\Units\miles\skin-light.pslm') -Force
         }
         $source = Get-Item -LiteralPath (Join-Path $installPath $sourcePopulation)
         if ($source.PSIsContainer -or $source.Length -le 0) { throw 'Invalid original animal population TRB.' }
@@ -1500,6 +1508,26 @@ if ($MainGameScene) {
         $catalog = Get-Content -LiteralPath $welcomeManifest -Raw | ConvertFrom-Json
         if ($catalog.version -ne 1 -or $catalog.lines -le 0 -or $catalog.files.'dialogue.psmw' -le 0) {
             throw 'Invalid original Miles Welcome dialogue catalog.'
+        }
+        if ($catalog.completion) {
+            $tier = $catalog.completion.next_tier
+            $requiredAnimals = @($catalog.completion.animals)
+            if ($tier -ne 2 -or $requiredAnimals.Count -lt 1 -or $requiredAnimals.Count -gt 3) {
+                throw 'Invalid original Miles Welcome tier transition.'
+            }
+            $questAnimalRoot = Join-Path $MainGameDirectory "AnimalsTier$tier"
+            $questPopulation = Get-Content -LiteralPath (Join-Path $questAnimalRoot 'sim_animals.json') -Raw | ConvertFrom-Json
+            if ($questPopulation.version -ne 1 -or $questPopulation.source -cne 'Data/Units/AnimalSpawn.trb') {
+                throw "Invalid original story animal manifest for tier $tier."
+            }
+            foreach ($animalName in $requiredAnimals) {
+                $animals = @($questPopulation.animals | Where-Object { $_.spawn.name -ceq $animalName })
+                if ($animals.Count -ne 1 -or $animals[0].spawn.absolute_tier -ne $tier -or -not $animals[0].marker_files) {
+                    throw "Invalid original tier $tier quest animal $animalName."
+                }
+                Copy-OriginalQuestAnimal $animals[0] $questAnimalRoot
+            }
+            Write-Output "Staged original tier $tier quest animals: $($requiredAnimals -join ', ')"
         }
         $destination = Join-Path $runtimePath 'Data\Interactions\MilesWelcome'
         New-Item -ItemType Directory -Force -Path $destination | Out-Null
