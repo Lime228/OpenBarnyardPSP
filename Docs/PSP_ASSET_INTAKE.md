@@ -465,6 +465,20 @@ python Ports/PSP/Tools/package_retail_opening_sky.py --tmdl <TMDL.exe> --all-wea
 It preserves the references shared by multiple weather types and uses the
 normal afternoon sun direction for character lighting as the original does.
 
+Export the original simulation loading pictures in English, German, Spanish,
+French, Italian and Dutch. The batch follows `s_aSimLoadingPictures` in
+`AGameLoader.cpp` and uses the six original tiles for each picture.
+
+```powershell
+python Ports/PSP/Tools/package_retail_instruction_pictures.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/InstructionPictures
+```
+
+The installed copy exports 78 variants and 468 PTEX tiles. The German
+milkweed library is named `bkg_SIM_MilkweedD16.ttl` and contains the six
+original `bkg_SIM_MilkweedD` tiles. `instruction-pictures.json` records
+the source libraries, original loading-table indices and converted files.
+The tiles use the original 640×480 crop expected by `AGUIMatlibPicture`.
+
 Host-tool dumps and converted PSP files belong in the ignored workspace:
 
 ```text

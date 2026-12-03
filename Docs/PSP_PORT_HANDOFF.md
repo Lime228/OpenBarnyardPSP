@@ -876,7 +876,7 @@ python Ports/PSP/Tools/package_retail_sim_animals.py --tmdl <TMDL.exe> Game/Barn
 2,068 shared activities. `Miles Welcome` uses source record 561, with 27
 activity references from the player trigger through the quest completion.
 The data contains ten speech activities, original actor staging, fades,
-camera and bubble controls, and three instruction screens. Its first speech
+camera and bubble controls, and three loading-picture unlocks. Its first speech
 references `QuestVO.fsb` substream 846. The existing PCM batch already
 contains `Data/Sound/FSB/QuestVO.fsb/000846-00-0.padp`.
 
@@ -891,8 +891,8 @@ line plays QuestVO 846. Interact or OK advances the lines. The scene uses
 `ql_a1t01_conv_miles` and the original `ConvPoint_01` rig. Its speaker
 bones position the player and Miles and select the authored shots as they
 speak. It restores the roaming camera and both actor transforms at the
-end. Actor animations, transitions, instruction screens and quest
-completion still need their original activities.
+end. Actor animations, fades, the loading-picture unlock flags and quest
+completion still need their original activities in the PSP runtime.
 
 ```powershell
 python Ports/PSP/Tools/package_retail_miles_welcome.py --tmdl <TMDL.exe> --install Game/BarnyardPC/Install --locators Game/BarnyardPC/Workspace/EnvMain/envmain-locators.json Game/BarnyardPC/Workspace/EnvMain/interactions.json Game/BarnyardPC/Workspace/AudioBanks/Encoded Game/BarnyardPC/Workspace/EnvMain/MilesWelcome
@@ -904,6 +904,14 @@ active line in the runtime log. The reported camera and actor coordinates
 follow the staged scene. Earlier dialogue catalogs still open in the
 roaming camera. The staging pack requires a TMDL build that exports static
 rig bones through `-psp-animation-info`.
+
+The dialogue report now lists Missions, Text Messages and Inventory from the
+original `enableinstructionscreen` activities in script order. These unlock
+pictures for later simulation loads. `package_retail_instruction_pictures.py`
+converts the entire original loading table, including these three pictures
+in all six languages. The 468 PTEX tiles are in the local workspace. The
+game build with the conversation rig passed PSP CI at `b2f9ef6e` and was
+staged in `Runtime/OriginalMilesConversation`.
 
 ### EnvMain character shadows, quest marker and fog
 
