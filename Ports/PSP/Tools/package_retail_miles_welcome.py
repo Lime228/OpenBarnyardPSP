@@ -14,7 +14,7 @@ from convert_camera import multiply, quaternion_matrix, read_vector, transform_b
 from convert_placed_terrain_cell import GLOBAL_LOCATOR_TRANSFORM
 from inventory_frontend_instances import load_locator_dump
 from inventory_retail_models import run_export
-from inventory_retail_sequence import retail_file
+from inventory_retail_sequence import main_properties, retail_file
 from package_retail_instruction_pictures import original_pictures
 
 
@@ -42,6 +42,27 @@ def prepare_completion(quests: Path, unlocks: list[str]) -> dict:
     return {"next_tier": following["absolute_tier"], "animals": animals, "loading_picture_mask": mask}
 
 
+def prepare_offer(activities: list[dict], quest_name: str, speaker_message: int, quest_index: int) -> dict:
+    fade_indices = [i for i, activity in enumerate(activities) if activity["type"] == "fade"]
+    speech_indices = [i for i, activity in enumerate(activities) if activity["type"] == "speech"]
+    boundaries = (*fade_indices[:2], speech_indices[-1], *fade_indices[2:])
+    # These boundaries match the PSP conversation states from the first fade out to the end.
+    offer = {"quest_index": quest_index, "speaker_message": speaker_message, "assign_point": 0, "complete_point": 0}
+    for i, activity in enumerate(activities):
+        props = dict(activity["properties"])
+        if activity["type"] != "quest" or props.get("name") != quest_name:
+            continue
+        if speech_indices[0] <= i <= speech_indices[-1]:
+            raise ValueError(f"quest activity within speech requires a line cue in {quest_name}")
+        field = {None: "assign_point", "completed": "complete_point"}.get(props.get("forcestate"))
+        if not field or offer[field]:
+            raise ValueError(f"unsupported or duplicate quest action in {quest_name}")
+        offer[field] = 1 + sum(i > boundary for boundary in boundaries)
+    if not offer["assign_point"] or (offer["complete_point"] and offer["complete_point"] < offer["assign_point"]):
+        raise ValueError(f"invalid assignment or completion in {quest_name}")
+    return offer
+
+
 def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Path, locator_name: str) -> dict:
     locators, _ = load_locator_dump(locator_source)
     locator, = [entry for entry in locators if entry["name"].casefold() == locator_name.casefold()]
@@ -66,7 +87,8 @@ def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Pa
 
 def package(inventory: Path, encoded_audio: Path, output: Path,
             *, staging_sources: tuple[Path, Path, Path] | None = None, quests: Path | None = None,
-            quest_name: str = QUEST_NAME, locator_name: str = "ql_a1t01_conv_miles") -> dict:
+            quest_name: str = QUEST_NAME, locator_name: str = "ql_a1t01_conv_miles",
+            speaker_message: int = 0, quest_index: int = 0) -> dict:
     data = json.loads(inventory.read_bytes())
     offer_requirements = {f"{quest_name} Not Given", f"{quest_name} Quest Not Given"}
     interaction, = [entry for entry in data["interactions"]
@@ -113,6 +135,12 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
         if not staging_sources or not completes_quest:
             raise ValueError("quest completion requires staging and the original completion activity")
         completion = prepare_completion(quests, loading_picture_unlocks)
+    offer = None
+    if speaker_message:
+        if not staging_sources or completion:
+            raise ValueError("a quest offer requires authored staging and its own catalogue version")
+        offer = prepare_offer([data["activities"][i] for i in interaction["activity_indices"]],
+                              quest_name, speaker_message, quest_index)
 
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="miles-welcome-", dir=output) as name:
@@ -121,6 +149,8 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
         version = 3 if staging else 1
         if completion:
             version = 4
+        if offer:
+            version = 5
         payload = struct.pack("<4sII", b"PSMW", version, len(speech))
         payload += b"".join(struct.pack("<IiI", *entry) for entry in speech)
         if staging:
@@ -130,6 +160,9 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
             animals = completion["animals"]
             payload += struct.pack("<III", completion["loading_picture_mask"], completion["next_tier"], len(animals))
             payload += struct.pack("<16s16s16s", *(name.encode("ascii") for name in animals + [""] * (3 - len(animals))))
+        if offer:
+            payload += struct.pack("<IIII", offer["quest_index"], offer["speaker_message"],
+                                   offer["assign_point"], offer["complete_point"])
         (scratch / "dialogue.psmw").write_bytes(payload)
         files = {"dialogue.psmw": len(payload)}
         for cue in sorted({cue for _, cue, _ in speech if cue >= 0}):
@@ -144,6 +177,8 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
             report["staging"] = staging
         if completion:
             report["completion"] = completion
+        if offer:
+            report["offer"] = offer
         (scratch / "dialogue.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         publish_outputs([(scratch / filename, output / filename) for filename in [*files, "dialogue.json"]])
     return report
@@ -152,14 +187,23 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
 def package_tier_introductions(args: argparse.Namespace, staging: tuple[Path, Path, Path]) -> None:
     catalogue = json.loads(args.quests.read_bytes())
     selected, = [tier for tier in catalogue["tiers"] if tier["absolute_tier"] == args.introductions_tier]
-    definitions = {entry["name"]: dict(entry["properties"]) for entry in catalogue["quests"]}
+    definitions = {entry["name"]: entry for entry in catalogue["quests"]}
+    tool, install, _ = staging
+    unit_types = retail_file(install, "Data/Units/AllUnitTypes.trz")
+    args.output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="quest-unit-types-", dir=args.output) as directory:
+        units = dict(main_properties(run_export(tool, "-psp-properties", unit_types, Path(directory) / "units.json")))
     for quest in selected["quests"]:
-        actor = definitions[quest]["quest_giver"]
+        definition = definitions[quest]
+        actor = dict(definition["properties"])["quest_giver"]
         if not actor.isascii() or not actor.replace("_", "").isalnum():
             raise ValueError(f"invalid quest giver folder name {actor!r}")
         locator = f"ql_a{selected['act']}t{selected['tier']:02}_conv_{actor}"
+        unit = dict(units[actor]["properties"])["Unit"]
+        speaker_message = dict(unit["properties"])["ScreenName"]["locale_index"]
         report = package(args.inventory, args.encoded_audio, args.output / actor, staging_sources=staging,
-                         quest_name=quest, locator_name=locator)
+                         quest_name=quest, locator_name=locator, speaker_message=speaker_message,
+                         quest_index=definition["source_index"])
         print(f"Packaged {report['lines']} original lines for {quest}")
 
 

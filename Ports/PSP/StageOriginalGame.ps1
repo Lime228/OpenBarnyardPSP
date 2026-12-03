@@ -1206,6 +1206,23 @@ function Copy-OriginalQuestAnimal($animal, $animalRoot) {
     }
 }
 
+function Copy-OriginalDialogue($catalog, $directory, $destination) {
+    if ($catalog.version -ne 1 -or $catalog.lines -le 0 -or $catalog.files.'dialogue.psmw' -le 0) {
+        throw "Invalid original dialogue catalog in $directory."
+    }
+    New-Item -ItemType Directory -Force -Path $destination | Out-Null
+    foreach ($entry in $catalog.files.PSObject.Properties) {
+        if ($entry.Name -cnotmatch '^(dialogue\.psmw|[0-9]+\.padp)$') {
+            throw "Invalid original dialogue asset name $($entry.Name)."
+        }
+        $source = Get-Item -LiteralPath (Join-Path $directory $entry.Name)
+        if ($source.PSIsContainer -or $source.Length -ne $entry.Value) {
+            throw "Invalid original dialogue asset $($source.FullName)."
+        }
+        Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
+    }
+}
+
 function Copy-OriginalTerrainPack($directory, $destination) {
     $ss01Index = Join-Path $directory 'terrain.ptld'
     $index = [IO.File]::ReadAllBytes($ss01Index)
@@ -1528,19 +1545,22 @@ if ($MainGameScene) {
                 Copy-OriginalQuestAnimal $animals[0] $questAnimalRoot
             }
             Write-Output "Staged original tier $tier quest animals: $($requiredAnimals -join ', ')"
+            $introductions = Join-Path $MainGameDirectory ('Tier{0}Introductions' -f $tier)
+            if (Test-Path -LiteralPath $introductions -PathType Container) {
+                foreach ($animalName in $requiredAnimals) {
+                    $offerRoot = Join-Path $introductions $animalName
+                    $offer = Get-Content -LiteralPath (Join-Path $offerRoot 'dialogue.json') -Raw | ConvertFrom-Json
+                    $animal = $questPopulation.animals | Where-Object { $_.spawn.name -ceq $animalName }
+                    if ($offer.quest -cne $animal.spawn.quest -or -not $offer.offer) {
+                        throw "Invalid original quest offer for $animalName."
+                    }
+                    Copy-OriginalDialogue $offer $offerRoot (Join-Path $runtimePath "Data\Interactions\Tier$tier\$animalName")
+                }
+                Write-Output "Staged original tier $tier quest offers: $($requiredAnimals -join ', ')"
+            }
         }
         $destination = Join-Path $runtimePath 'Data\Interactions\MilesWelcome'
-        New-Item -ItemType Directory -Force -Path $destination | Out-Null
-        foreach ($entry in $catalog.files.PSObject.Properties) {
-            if ($entry.Name -cnotmatch '^(dialogue\.psmw|[0-9]+\.padp)$') {
-                throw "Invalid Miles Welcome asset name $($entry.Name)."
-            }
-            $source = Get-Item -LiteralPath (Join-Path $welcome $entry.Name)
-            if ($source.PSIsContainer -or $source.Length -ne $entry.Value) {
-                throw "Invalid original Miles Welcome asset $($entry.Name)."
-            }
-            Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
-        }
+        Copy-OriginalDialogue $catalog $welcome $destination
         Write-Output "Staged $($catalog.lines) original Miles Welcome dialogue lines"
     }
     $farmObjects = Join-Path $MainGameDirectory 'FarmObjects'
