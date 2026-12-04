@@ -982,6 +982,8 @@ and resolves fruit slots through the EnvMain tree skeletons.
 sacks, original models and four HUD sections. Three sacks always contain
 flour. The other 12 retain the source weights for flour and coins. The
 inventory also carries the original tree and sack interaction IDs.
+The actor manifest binds the original kick, pickup, stow and rock drop
+clips for both player models, including their authored breakpoints.
 
 The PSP uses the original wooden counter and crop for the current item.
 It shows 0/1 before collecting a recipe and 1/1 after reading it. Pig's
