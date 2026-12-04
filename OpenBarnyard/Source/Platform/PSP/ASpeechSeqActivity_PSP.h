@@ -49,7 +49,7 @@ public:
 		TUINT32 uiCompletePoint;
 	};
 
-	TBOOL Load( const TCHAR* a_szRoot );
+	TBOOL Load( const TCHAR* a_szRoot, TUINT a_uiSpeakerMessage = 138 ); // Miles in older conversation packs.
 	TBOOL IsLoaded() const { return m_uiLines != 0; }
 	TBOOL Interact( TBOOL a_bInRange );
 	void Close();
@@ -101,6 +101,7 @@ private:
 	TFLOAT m_aFadeSeconds[ NUM_FADES ];
 	TFLOAT m_fFadeElapsed = 0.0f;
 	TUINT m_uiLines = 0;
+	TUINT m_uiSpeakerMessage = 0;
 	TUINT m_uiLine = 0;
 	Phase m_ePhase = WAITING;
 	TBOOL m_bHasStaging = TFALSE;

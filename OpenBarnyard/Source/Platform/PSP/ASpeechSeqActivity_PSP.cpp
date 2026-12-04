@@ -39,7 +39,7 @@ static TBOOL AValidateMilesCompletion_PSP( const ASpeechSeqActivity_PSP::Complet
 	return TTRUE;
 }
 
-TBOOL ASpeechSeqActivity_PSP::Load( const TCHAR* a_szRoot )
+TBOOL ASpeechSeqActivity_PSP::Load( const TCHAR* a_szRoot, TUINT a_uiSpeakerMessage )
 {
 	Close();
 	m_uiLines = 0;
@@ -120,6 +120,9 @@ TBOOL ASpeechSeqActivity_PSP::Load( const TCHAR* a_szRoot )
 	m_bHasFades = aHeader[ 1 ] >= 3;
 	m_bHasCompletion = aHeader[ 1 ] == 4;
 	m_bHasOffer = aHeader[ 1 ] == 5;
+	m_uiSpeakerMessage = m_bHasOffer ? m_Offer.uiSpeakerMessage : a_uiSpeakerMessage;
+	if ( m_uiSpeakerMessage == 0 || m_uiSpeakerMessage >= TUINT( ALocaleManager::Interface()->GetNumStrings() ) )
+		return TFALSE;
 	m_uiLines = aHeader[ 2 ];
 	return TTRUE;
 }
@@ -166,7 +169,7 @@ void ASpeechSeqActivity_PSP::ShowLine()
 {
 	const Speech& rSpeech = m_aSpeech[ m_uiLine ];
 	const TWCHAR* wszPlayerName = AFrontEndNewGameSelectState::GetPlayerSelection_PSP().wszName;
-	const TWCHAR* wszNPC = ALocaleManager::Interface()->GetString( m_bHasOffer ? m_Offer.uiSpeakerMessage : 138 );
+	const TWCHAR* wszNPC = ALocaleManager::Interface()->GetString( m_uiSpeakerMessage );
 	const TWCHAR* wszName = rSpeech.uiSpeaker != 0 ? wszPlayerName : wszNPC;
 	TWCHAR wszFormatted[ TARRAYSIZE( m_wszLine ) ];
 	ALocale::FormatInputTags( wszFormatted, TARRAYSIZE( wszFormatted ), rSpeech.uiMessage );

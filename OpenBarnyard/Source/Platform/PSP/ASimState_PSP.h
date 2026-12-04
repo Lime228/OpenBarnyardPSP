@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameInterface/AGameState.h"
+#include "ARecipeRock_PSP.h"
 #include "ASpeechSeqActivity_PSP.h"
 #include "AShadowManager_PSP.h"
 #include "ASimAnimal_PSP.h"
@@ -53,6 +54,7 @@ private:
 	ASimAnimal_PSP m_Miles;
 	ASimAnimal_PSP m_aQuestAnimals[ ASpeechSeqActivity_PSP::MAX_TIER_ANIMALS ];
 	ASpeechSeqActivity_PSP m_SpeechSequence;
+	ARecipeRock_PSP m_RecipeRocks;
 	ASimAnimal_PSP* m_pSpeakingAnimal = TNULL;
 	SavedSpeaker m_SavedPlayer;
 	SavedSpeaker m_SavedNPC;
@@ -76,6 +78,7 @@ private:
 	TUINT m_uiQuestAssignedMask = 0;
 	TUINT m_uiQuestCompletedMask = 0;
 	TINT m_iQuestOffer = -1;
+	TBOOL m_bRecipeReply = TFALSE;
 	TCHAR m_aszQuestAnimals[ ASpeechSeqActivity_PSP::MAX_TIER_ANIMALS ][ 16 ] = {};
 	TINT m_iRejectedTerrainSection = -1;
 };

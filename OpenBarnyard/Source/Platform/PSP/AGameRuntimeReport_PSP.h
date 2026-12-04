@@ -132,6 +132,10 @@ struct AGameRuntimeReport_PSP
 	TUINT uiSimQuestOfferLine;
 	TUINT uiSimQuestAssignedMask;
 	TUINT uiSimQuestCompletedMask;
+	TUINT uiSimRecipeRockDraws;
+	TBOOL bSimRecipePage;
+	TBOOL bSimApplePieRecipe;
+	TUINT uiSimPigQuestElement;
 	TUINT uiSimSkyDraws;
 	TUINT uiSimTreesResident;
 	TUINT uiSimTreesDrawn;

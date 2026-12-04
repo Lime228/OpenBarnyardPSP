@@ -205,6 +205,7 @@ project "OpenBarnyardPSPGameSlice"
 		"../../OpenBarnyard/Source/Platform/PSP/ASimStart_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ASimState_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ASpeechSeqActivity_PSP.cpp",
+		"../../OpenBarnyard/Source/Platform/PSP/ARecipeRock_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ASkyDome_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ASoundManager_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ATerrainCollision_PSP.cpp",
