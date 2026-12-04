@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameInterface/AGameState.h"
+#include "AItemCountHudElement_PSP.h"
 #include "ARecipeRock_PSP.h"
 #include "ASpeechSeqActivity_PSP.h"
 #include "AShadowManager_PSP.h"
@@ -17,6 +18,7 @@ public:
 	TBOOL Create( TUINT a_uiGender, TUINT a_uiCostume );
 	void ReturnToFrontend();
 	void OnActivate() override;
+	void OnDeactivate() override;
 	void OnRemoval() override;
 	TBOOL OnUpdate( TFLOAT a_fDeltaTime ) override;
 	void OnRender( TFLOAT a_fDeltaTime ) override;
@@ -55,6 +57,7 @@ private:
 	ASimAnimal_PSP m_aQuestAnimals[ ASpeechSeqActivity_PSP::MAX_TIER_ANIMALS ];
 	ASpeechSeqActivity_PSP m_SpeechSequence;
 	ARecipeRock_PSP m_RecipeRocks;
+	AItemCountHudElement_PSP m_QuestItemCounter;
 	ASimAnimal_PSP* m_pSpeakingAnimal = TNULL;
 	SavedSpeaker m_SavedPlayer;
 	SavedSpeaker m_SavedNPC;
@@ -77,6 +80,7 @@ private:
 	TUINT m_uiNumQuestAnimals = 0;
 	TUINT m_uiQuestAssignedMask = 0;
 	TUINT m_uiQuestCompletedMask = 0;
+	TUINT m_uiPigQuestBit = 0;
 	TINT m_iQuestOffer = -1;
 	TBOOL m_bRecipeReply = TFALSE;
 	TCHAR m_aszQuestAnimals[ ASpeechSeqActivity_PSP::MAX_TIER_ANIMALS ][ 16 ] = {};

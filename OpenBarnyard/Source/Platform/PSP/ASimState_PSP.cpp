@@ -359,6 +359,11 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 		ASetGameRuntimeFailedPath_PSP( ARecipeRock_PSP::GetDataPath() );
 		return TFALSE;
 	}
+	if ( !m_QuestItemCounter.Load() )
+	{
+		ASetGameRuntimeFailedPath_PSP( AItemCountHudElement_PSP::GetDataPath() );
+		return TFALSE;
+	}
 	const ASimStart_PSP& rStart = rReport.oNewGameSimStart;
 	const TFLOAT fAspect = TFLOAT( TRenderInterface_PSP::SCREEN_WIDTH ) / TRenderInterface_PSP::SCREEN_HEIGHT;
 	m_Camera.fFOV = TMath::ATan( TMath::Tan( TMath::DegToRad( 30.0f ) ) / fAspect ) * ( 360.0f / TMath::PI );
@@ -394,6 +399,8 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 				return TFALSE;
 			}
 			TStringManager::String8Copy( m_aszQuestAnimals[ i ], pCompletion->aszAnimals[ i ], TARRAYSIZE( m_aszQuestAnimals[ i ] ) );
+			if ( TStringManager::String8Compare( m_aszQuestAnimals[ i ], "pig" ) == 0 )
+				m_uiPigQuestBit = BITFLAG( i );
 		}
 	}
 	if ( !m_Shadows.Load() )
@@ -469,10 +476,17 @@ void ASimState_PSP::OnActivate()
 	ASetGameRuntimePhase_PSP( AGetGameRuntimeReport_PSP().uiSimFrames == 0 ? "sim-world-loading" : "sim-world-ready" );
 }
 
+void ASimState_PSP::OnDeactivate()
+{
+	m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::NONE );
+	BaseClass::OnDeactivate();
+}
+
 void ASimState_PSP::OnRemoval()
 {
 	m_SpeechSequence.Close();
 	m_RecipeRocks.Unload();
+	m_QuestItemCounter.Unload();
 	m_WindmillHelper.Unload();
 	m_Shadows.Unload();
 	m_Miles.Unload();
@@ -503,6 +517,16 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	UpdateSpeechStaging( bWasStaged );
 	CompleteMilesQuest();
 	UpdateQuestOffer();
+	if ( ( m_uiQuestAssignedMask & m_uiPigQuestBit ) != 0 && ( m_uiQuestCompletedMask & m_uiPigQuestBit ) == 0 &&
+	     !m_SpeechSequence.IsActive() && !m_RecipeRocks.IsPageOpen() )
+	{
+		if ( m_RecipeRocks.GetAcknowledgedElement() != 0 )
+			m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::APPLE );
+		else
+			m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::RECIPE_ROCK, m_RecipeRocks.HasRecipe() ? 1 : 0 );
+	}
+	else
+		m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::NONE );
 	if ( m_SpeechSequence.IsFading() )
 	{
 		AGameStateController::GetSingleton()->SetOverlayParams( OVERLAY_3, { TUINT8( m_SpeechSequence.GetFadeAlpha() * 255.0f ), 0, 0, 0 } );
@@ -611,6 +635,7 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	}
 	if ( rReport.bSimFogActive )
 		rRenderer.ClearFog();
+	m_QuestItemCounter.Render( rRenderer );
 	m_RecipeRocks.RenderPage( rRenderer );
 	rReport.uiSimFrames++;
 }
