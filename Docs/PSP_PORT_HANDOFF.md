@@ -959,8 +959,22 @@ player-triggered follow-ups, records their original conditions and action
 indices, and retains their camera rig and speech cues. The separate cooking
 inventory exports all 32 recipes and 16 ingredients. The original apple pie
 uses two apples and one flour, with the quest reference and original dish ID
-in the catalogue. Both outputs are local preparation for the inventory,
-HUD and cooking runtime.
+in the catalogue.
+
+`package_retail_recipe_rocks.py` takes the EnvMain locator dump, the cooking
+catalogue and the exported apple pie conversations. The original growth
+table selects `readrock.trb` and the `readrock_*` prefix. The pack contains
+32 authored placements, the rock and recipe page textures, the original
+interaction range and the first recipe's locale IDs. Staging also installs
+the two original replies for the rock requirement.
+
+After interacting with a rock, the PSP shows the original recipe page
+texture and ingredient names. The first collection unlocks apple pie and
+removes the selected rock. When the player returns to Pig, original scene
+428 acknowledges the recipe and completes the first quest element after
+its last line. Scene 429 is the original reminder before collecting it.
+Pickup animation, ingredient models inside the book, subsequent recipes,
+the item counter and the later objectives still need runtime integration.
 
 ### EnvMain character shadows, quest marker and fog
 
