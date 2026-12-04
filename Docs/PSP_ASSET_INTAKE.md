@@ -506,6 +506,21 @@ python Ports/PSP/Tools/inventory_retail_cooking.py --tmdl <TMDL.exe> Game/Barnya
 The report keeps the original title messages, ingredient order and repeated
 items, type, price, quest link and ingredient display scale.
 
+Bake the recipe rocks and export the original ingredient sources and quest
+HUD crops after the quest and recipe inventories are ready.
+
+```powershell
+python Ports/PSP/Tools/package_retail_recipe_rocks.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace
+python Ports/PSP/Tools/inventory_retail_regrowth.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace/EnvMain/envmain-locators.json Game/BarnyardPC/Workspace/Quests/regrowth.json
+python Ports/PSP/Tools/package_retail_apple_pie_items.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace
+```
+
+The growth inventory includes 46 growth types, nine fruit trees and 280
+containers. The apple pie package selects two apple trees and the 15
+flour-bearing sacks from that inventory. Its counter configuration takes
+the required counts from the original quest activities. The game staging
+script installs the HUD files alongside the recipe rock runtime.
+
 Host-tool dumps and converted PSP files belong in the ignored workspace:
 
 ```text

@@ -974,7 +974,20 @@ removes the selected rock. When the player returns to Pig, original scene
 428 acknowledges the recipe and completes the first quest element after
 its last line. Scene 429 is the original reminder before collecting it.
 Pickup animation, ingredient models inside the book, subsequent recipes,
-the item counter and the later objectives still need runtime integration.
+and the later objectives still need runtime integration.
+
+`inventory_retail_regrowth.py` reads the original growth and crate tables
+and resolves fruit slots through the EnvMain tree skeletons.
+`package_retail_apple_pie_items.py` exports the two apple trees, 15 flour
+sacks, original models and four HUD sections. Three sacks always contain
+flour. The other 12 retain the source weights for flour and coins. The
+inventory also carries the original tree and sack interaction IDs.
+
+The PSP uses the original wooden counter and crop for the current item.
+It shows 0/1 before collecting a recipe and 1/1 after reading it. Pig's
+acknowledgement changes the objective to two apples. Shaking trees,
+kicking sacks, collecting ingredients and cooking still need their cast
+and inventory logic in the PSP runtime.
 
 ### EnvMain character shadows, quest marker and fog
 
