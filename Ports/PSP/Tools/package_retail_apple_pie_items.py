@@ -86,6 +86,27 @@ def bake_counter(catalogue: dict, interaction: dict, quest: str, icons: dict, sc
     (scratch / "counter.psih").write_bytes(payload)
 
 
+def player_actions(workspace: Path) -> dict:
+    root = workspace / "EnvMain/Player"
+    players = json.loads((root / "sim_players.json").read_bytes())["players"]
+    actions = {}
+    for player in players:
+        gender = player["gender"]
+        clips = {clip["name"].casefold(): clip for clip in player["clips"]}
+        actions[gender] = {}
+        for name, named_set in (("kick", "default"), ("pickup", "default"), ("pickup_rock", "default"),
+                                ("putaway", "default"), ("drop_rock", "carrylarge")):
+            animations = next(entry["animations"] for entry in player["animation_sets"] if entry["name"] == named_set)
+            declaration, = [animation for animation in animations if animation["Name"] == name]
+            clip = clips[declaration["ExportedName"].casefold()]
+            path = root / gender / clip["path"]
+            if not path.is_file() or path.stat().st_size != clip["bytes"]:
+                raise ValueError(f"missing original {gender} animation {name}")
+            actions[gender][name] = {"set": named_set, "declaration": declaration, "clip": clip,
+                                     "path": path.relative_to(workspace).as_posix()}
+    return actions
+
+
 def package(tool: Path, install: Path, workspace: Path) -> dict:
     story = json.loads((workspace / "Quests/regrowth.json").read_bytes())
     kitchen = json.loads((workspace / "Quests/recipes.json").read_bytes())
@@ -143,6 +164,7 @@ def package(tool: Path, install: Path, workspace: Path) -> dict:
         names.append("counter.psih")
         report = {"version": 1, "recipe": recipe, "models": models, "icons": icons, "apple_trees": apples,
                   "flour_sacks": sacks, "flour_schemas": schemas, "source_interactions": bindings,
+                  "player_actions": player_actions(workspace),
                   "files": {name: (scratch / name).stat().st_size for name in names}}
         (scratch / "ingredients.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         publish_outputs([(scratch / name, output / name) for name in [*names, "ingredients.json"]])
