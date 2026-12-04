@@ -1557,6 +1557,34 @@ if ($MainGameScene) {
                     Copy-OriginalDialogue $offer $offerRoot (Join-Path $runtimePath "Data\Interactions\Tier$tier\$animalName")
                 }
                 Write-Output "Staged original tier $tier quest offers: $($requiredAnimals -join ', ')"
+                $recipeRoot = Join-Path $MainGameDirectory 'RecipeRocks'
+                $recipeManifest = Join-Path $recipeRoot 'recipe-rocks.json'
+                if (Test-Path -LiteralPath $recipeManifest -PathType Leaf) {
+                    $recipes = Get-Content -LiteralPath $recipeManifest -Raw | ConvertFrom-Json
+                    if ($tier -ne 2 -or $recipes.version -ne 1 -or $recipes.replies.Count -ne 2 -or
+                        $recipes.replies[0] -eq $recipes.replies[1] -or $recipes.locators.Count -lt 1 -or $recipes.locators.Count -gt 64) {
+                        throw 'Invalid original recipe rock manifest.'
+                    }
+                    $destination = Join-Path $runtimePath 'Data\Quests\RecipeRocks'
+                    New-Item -ItemType Directory -Force -Path $destination | Out-Null
+                    foreach ($fileName in @('rock.pmes', 'rock.ptex', 'page.ptex', 'rocks.psrr')) {
+                        $source = Get-Item -LiteralPath (Join-Path $recipeRoot $fileName)
+                        if ($source.PSIsContainer -or $source.Length -le 0 -or $source.Length -ne $recipes.files.$fileName) {
+                            throw "Invalid original recipe rock asset $fileName."
+                        }
+                        Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
+                    }
+                    foreach ($index in $recipes.replies) {
+                        if ([string]$index -cnotmatch '^[1-9][0-9]{0,3}$') { throw 'Invalid apple pie reply index.' }
+                        $replyRoot = Join-Path $MainGameDirectory "PigApplePie\$index"
+                        $reply = Get-Content -LiteralPath (Join-Path $replyRoot 'dialogue.json') -Raw | ConvertFrom-Json
+                        if ($reply.quest -cne 'Pig Apple Pie' -or $reply.source_index -ne $index) {
+                            throw "Invalid original apple pie reply $index."
+                        }
+                        Copy-OriginalDialogue $reply $replyRoot (Join-Path $runtimePath "Data\Interactions\Tier$tier\pig\$index")
+                    }
+                    Write-Output "Staged $($recipes.locators.Count) original recipe rocks and their two apple pie replies"
+                }
             }
         }
         $destination = Join-Path $runtimePath 'Data\Interactions\MilesWelcome'
