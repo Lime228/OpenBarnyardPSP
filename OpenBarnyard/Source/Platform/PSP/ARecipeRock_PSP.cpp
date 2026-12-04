@@ -10,6 +10,7 @@
 #include <Math/TMathInline.h>
 #include <Platform/PSP/TModelFactory_PSP.h>
 #include <Platform/PSP/TTextureFactory_PSP.h>
+#include <Toshi/TString16.h>
 #include <Toshi/TStringManager.h>
 
 TOSHI_NAMESPACE_USING
@@ -136,9 +137,19 @@ TBOOL ARecipeRock_PSP::OpenPage()
 	const TWCHAR* wszFirst = pLocale->GetString( m_Data.auiIngredientMessages[ 0 ] );
 	const TWCHAR* wszSecond = pLocale->GetString( m_Data.auiIngredientMessages[ 1 ] );
 	const TWCHAR* wszThird = pLocale->GetString( m_Data.auiIngredientMessages[ 2 ] );
-	TStringManager::String16Format( m_wszPageNumber, TARRAYSIZE( m_wszPageNumber ), L"%ls 1/%u", wszPageLabel, m_Data.uiRecipes );
-	TStringManager::String16Format( m_wszIngredients, TARRAYSIZE( m_wszIngredients ), L"%ls + %ls + %ls",
-	                                wszFirst, wszSecond, wszThird );
+	TCHAR szCount[ 16 ];
+	TWCHAR wszCount[ 16 ];
+	TStringManager::String8Format( szCount, TARRAYSIZE( szCount ), " 1/%u", m_Data.uiRecipes );
+	TStringManager::StringCharToUnicode( wszCount, szCount, -1 );
+	TString16 strPageNumber( wszPageLabel );
+	strPageNumber.Concat( wszCount, -1 );
+	TStringManager::String16CopySafe( m_wszPageNumber, strPageNumber.GetString(), TARRAYSIZE( m_wszPageNumber ) );
+	TString16 strIngredients( wszFirst );
+	strIngredients.Concat( L" + ", 3 );
+	strIngredients.Concat( wszSecond, -1 );
+	strIngredients.Concat( L" + ", 3 );
+	strIngredients.Concat( wszThird, -1 );
+	TStringManager::String16CopySafe( m_wszIngredients, strIngredients.GetString(), TARRAYSIZE( m_wszIngredients ) );
 	ALocale::FormatInputTags( m_wszPrompt, TARRAYSIZE( m_wszPrompt ), 1776 );
 	AAddRecipeLabel_PSP( m_PageNumber, pFont26, m_wszPageNumber, 0.22f, 0xffffffdd );
 	AAddRecipeLabel_PSP( m_RecipeName, pFont26, pLocale->GetString( m_Data.uiRecipeMessage ), 0.32f, 0xffffffff );
