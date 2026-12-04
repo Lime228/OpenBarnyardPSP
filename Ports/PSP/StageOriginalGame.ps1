@@ -1584,6 +1584,24 @@ if ($MainGameScene) {
                         Copy-OriginalDialogue $reply $replyRoot (Join-Path $runtimePath "Data\Interactions\Tier$tier\pig\$index")
                     }
                     Write-Output "Staged $($recipes.locators.Count) original recipe rocks and their two apple pie replies"
+                    $ingredientsRoot = Join-Path $MainGameDirectory 'ApplePieIngredients'
+                    $ingredientsManifest = Join-Path $ingredientsRoot 'ingredients.json'
+                    if (Test-Path -LiteralPath $ingredientsManifest -PathType Leaf) {
+                        $ingredients = Get-Content -LiteralPath $ingredientsManifest -Raw | ConvertFrom-Json
+                        if ($ingredients.version -ne 1 -or $ingredients.recipe.quest -cne 'Pig Apple Pie') {
+                            throw 'Invalid original apple pie ingredient manifest.'
+                        }
+                        $destination = Join-Path $runtimePath 'Data\Quests\ApplePieIngredients'
+                        New-Item -ItemType Directory -Force -Path $destination | Out-Null
+                        foreach ($fileName in @('count-backing.ptex', 'count-rock.ptex', 'count-apple.ptex', 'count-flour.ptex', 'counter.psih')) {
+                            $source = Get-Item -LiteralPath (Join-Path $ingredientsRoot $fileName)
+                            if ($source.PSIsContainer -or $source.Length -le 0 -or $source.Length -ne $ingredients.files.$fileName) {
+                                throw "Invalid original quest HUD asset $fileName."
+                            }
+                            Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
+                        }
+                        Write-Output 'Staged the original apple pie quest counter'
+                    }
                 }
             }
         }

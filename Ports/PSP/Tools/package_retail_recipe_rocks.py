@@ -16,41 +16,8 @@ from convert_frontend_terrain_pack import write_model
 from convert_placed_terrain_cell import GLOBAL_LOCATOR_TRANSFORM
 from inventory_frontend_instances import load_locator_dump
 from inventory_retail_models import run_export, run_tmdl
+from inventory_retail_regrowth import REGROWTH, read_regrowth
 from inventory_retail_sequence import main_properties, retail_file
-from read_retail_trb import read_sections
-
-
-REGROWTH = "Data/TreeRegrowth/treeregrowth.trb"
-
-
-def rock_source(source: Path, symbols: dict) -> tuple[str, str]:
-    sections, follow = read_sections(source)
-    addresses = {entry["name"]: (entry["stream"], entry["offset"]) for entry in symbols["symbols"]}
-
-    def text(section: int, offset: int) -> str:
-        target, start = follow(section, offset)
-        name, delimiter, _ = bytes(sections[target][start:start + 128]).partition(b"\0")
-        if not delimiter or not name:
-            raise ValueError("invalid original growth table name")
-        return name.decode("ascii")
-
-    enum_section, enum_start = addresses["EnumNames"]
-    for index in range(64):
-        pointer = enum_start + index * 4
-        if struct.unpack_from("<I", sections[enum_section], pointer)[0] == 0:
-            break
-        if text(enum_section, pointer) == "rock":
-            break
-    else:
-        raise ValueError("missing original rock growth type")
-    if struct.unpack_from("<I", sections[enum_section], pointer)[0] == 0:
-        raise ValueError("missing original rock growth type")
-
-    bone_section, bone_start = addresses["BoneNames"]
-    mapping_section, mapping_start = addresses["GrowthMapping"]
-    model_index = sections[mapping_section][mapping_start + index * 40 + 0x20]
-    model_section, model_start = addresses["ModelNames"]
-    return text(bone_section, bone_start + index * 4), text(model_section, model_start + model_index * 4).replace("\\", "/")
 
 
 def recipe_activities(data: dict, followups: dict) -> tuple[float, dict, dict, int]:
@@ -95,7 +62,10 @@ def package(tool: Path, install: Path, workspace: Path) -> dict:
         scratch = Path(directory)
         source = retail_file(install, REGROWTH)
         symbols = run_export(tool, "-psp-symbols", source, scratch / "growth.json")
-        prefix, model_path = rock_source(source, symbols)
+        regrowth = read_regrowth(source, symbols)
+        rock, = [entry for entry in regrowth["types"] if entry["name"] == "rock"]
+        prefix = rock["prefix"]
+        model_path = regrowth["models"][rock["first_model"] + rock["stages"] - 2].replace("\\", "/")
         rocks = [locator for locator in locators if locator["name"].casefold().startswith(prefix.casefold())]
         if not rocks or len(rocks) > 64:
             raise ValueError("invalid recipe rock placement count")
