@@ -108,7 +108,7 @@ void AItemCountHudElement_PSP::Render( TRenderInterface_PSP& a_rRenderer ) const
 {
 	if ( m_eItem == NONE )
 		return;
-	const T2GUIElement* pRoot = AGUI2::GetRootElement();
+	T2GUIElement* pRoot = AGUI2::GetRootElement();
 	const TFLOAT fScaleX = TRenderInterface_PSP::SCREEN_WIDTH / pRoot->GetWidth();
 	const TFLOAT fScaleY = TRenderInterface_PSP::SCREEN_HEIGHT / pRoot->GetHeight();
 	const TFLOAT fX = TRenderInterface_PSP::SCREEN_WIDTH - m_uiBackingWidth * fScaleX;

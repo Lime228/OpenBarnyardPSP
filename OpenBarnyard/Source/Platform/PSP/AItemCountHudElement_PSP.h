@@ -38,6 +38,7 @@ private:
 	Icon m_aSizes[ NUM_ITEMS ];
 	TUINT32 m_uiBackingWidth = 0;
 	TUINT32 m_uiBackingHeight = 0;
+	TFLOAT m_fBackingY = 0.0f;
 	Item m_eItem = NONE;
 	TUINT m_uiCount = 0;
 	TWCHAR m_wszCount[ 16 ];
