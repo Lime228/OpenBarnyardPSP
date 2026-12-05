@@ -127,7 +127,11 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
             raise ValueError(f"unexpected fade between original speech activities at {index}")
         if props["category"] not in ("primary", "secondary") or props["wait"] != 1 or props.get("camera", 1) != 1:
             raise ValueError(f"unsupported original speech activity {index}")
-        speech.append((props["message"], props.get("sfx", -1), int(props["category"] == "secondary")))
+        message = props["message"]
+        cue = props.get("sfx", -1)
+        if type(message) is not int or type(cue) is not int:
+            raise ValueError(f"unresolved original dialogue message or voice cue in activity {index}")
+        speech.append((message, cue, int(props["category"] == "secondary")))
     if not speech or len(speech) > 16:
         raise ValueError("invalid original Miles Welcome line count")
     for fades in (fades_before_speech, fades_after_speech):
