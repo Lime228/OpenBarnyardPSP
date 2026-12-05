@@ -108,7 +108,7 @@ void AWriteGameRuntimeReport_PSP()
 	const TINT iLength = std::snprintf(
 		s_aReportBuffer_PSP,
 		TARRAYSIZE( s_aReportBuffer_PSP ),
-		"version=38\n"
+		"version=39\n"
 		"phase=%s\n"
 		"engine=%d\n"
 		"application=%d\n"
@@ -255,6 +255,11 @@ void AWriteGameRuntimeReport_PSP()
 		"sim_recipe_page=%d\n"
 		"sim_apple_pie_recipe=%d\n"
 		"sim_pig_quest_element=%u\n"
+		"sim_apples=%u\n"
+		"sim_flour=%u\n"
+		"sim_apple_pies=%u\n"
+		"sim_sack_coins=%u\n"
+		"sim_kitchen=%d\n"
 		"sim_sky_draws=%u\n"
 		"sim_trees_resident=%u\n"
 		"sim_trees_drawn=%u\n"
@@ -476,6 +481,11 @@ void AWriteGameRuntimeReport_PSP()
 		s_GameRuntimeReport_PSP.bSimRecipePage,
 		s_GameRuntimeReport_PSP.bSimApplePieRecipe,
 		s_GameRuntimeReport_PSP.uiSimPigQuestElement,
+		s_GameRuntimeReport_PSP.uiSimApples,
+		s_GameRuntimeReport_PSP.uiSimFlour,
+		s_GameRuntimeReport_PSP.uiSimApplePies,
+		s_GameRuntimeReport_PSP.uiSimSackCoins,
+		TINT( s_GameRuntimeReport_PSP.bSimKitchen ),
 		s_GameRuntimeReport_PSP.uiSimSkyDraws,
 		s_GameRuntimeReport_PSP.uiSimTreesResident,
 		s_GameRuntimeReport_PSP.uiSimTreesDrawn,

@@ -452,6 +452,8 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	rReport.uiSimQuestAssignedMask = rReport.uiSimQuestCompletedMask = rReport.uiSimQuestOfferLine = 0;
 	rReport.uiSimRecipeRockDraws = rReport.uiSimPigQuestElement = 0;
 	rReport.bSimRecipePage = rReport.bSimApplePieRecipe = TFALSE;
+	rReport.uiSimApples = rReport.uiSimFlour = rReport.uiSimApplePies = rReport.uiSimSackCoins = 0;
+	rReport.bSimKitchen = TFALSE;
 	rReport.uiSimShadowDraws = rReport.uiSimMarkerDraws = 0;
 	rReport.uiSimFarmObjects = m_WindmillHelper.GetObjectCount();
 	rReport.uiSimFarmDraws = 0;
@@ -516,6 +518,8 @@ void ASimState_PSP::OnRemoval()
 	rReport.uiSimQuestAssignedMask = rReport.uiSimQuestCompletedMask = rReport.uiSimQuestOfferLine = 0;
 	rReport.uiSimRecipeRockDraws = rReport.uiSimPigQuestElement = 0;
 	rReport.bSimRecipePage = rReport.bSimApplePieRecipe = TFALSE;
+	rReport.uiSimApples = rReport.uiSimFlour = rReport.uiSimApplePies = rReport.uiSimSackCoins = 0;
+	rReport.bSimKitchen = TFALSE;
 	AUnloadSimWorld_PSP();
 	BaseClass::OnRemoval();
 }
@@ -639,6 +643,11 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	TRenderInterface_PSP& rRenderer = AGetRenderInterface_PSP();
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	const TRenderCamera_PSP oCamera = GetRenderCamera();
+	rReport.uiSimApples = m_ApplePie.GetApples();
+	rReport.uiSimFlour = m_ApplePie.GetFlour();
+	rReport.uiSimApplePies = m_ApplePie.GetPies();
+	rReport.uiSimSackCoins = m_ApplePie.GetCoins();
+	rReport.bSimKitchen = m_ApplePie.IsCooking();
 	if ( m_ApplePie.IsCooking() )
 	{
 		m_ApplePie.Render( rRenderer, oCamera );

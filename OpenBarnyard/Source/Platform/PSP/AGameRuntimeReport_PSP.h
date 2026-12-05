@@ -136,6 +136,11 @@ struct AGameRuntimeReport_PSP
 	TBOOL bSimRecipePage;
 	TBOOL bSimApplePieRecipe;
 	TUINT uiSimPigQuestElement;
+	TUINT uiSimApples;
+	TUINT uiSimFlour;
+	TUINT uiSimApplePies;
+	TUINT uiSimSackCoins;
+	TBOOL bSimKitchen;
 	TUINT uiSimSkyDraws;
 	TUINT uiSimTreesResident;
 	TUINT uiSimTreesDrawn;

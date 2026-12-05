@@ -28,6 +28,8 @@ public:
 	TBOOL IsCooking() const { return m_eCooking != COOKING_CLOSED; }
 	TUINT GetApples() const { return m_auiInventory[ ITEM_APPLE ]; }
 	TUINT GetFlour() const { return m_auiInventory[ ITEM_FLOUR ]; }
+	TUINT GetPies() const { return m_uiPies; }
+	TUINT GetCoins() const { return m_uiCoins; }
 	TUINT GetElement() const { return m_uiElement; }
 	TUINT SelectReply() const;
 	TBOOL UpdateReply( TUINT a_uiReply, TUINT a_uiPoint );

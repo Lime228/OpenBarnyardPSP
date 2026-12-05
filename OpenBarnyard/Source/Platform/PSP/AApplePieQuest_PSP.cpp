@@ -426,7 +426,8 @@ void AApplePieQuest_PSP::UpdateKitchenLabels()
 
 void AApplePieQuest_PSP::ProcessCookingCommand( AInputCommand a_eCommand )
 {
-	const TBOOL bConfirm = a_eCommand == AInputCommand_Shoot || a_eCommand == AInputCommand_OK;
+	const TBOOL bConfirm = a_eCommand == AInputCommand_Shoot || a_eCommand == AInputCommand_OK ||
+	                       a_eCommand == AInputCommand_Interact;
 	if ( m_eCooking == COOKING_RESULT )
 	{
 		if ( bConfirm || a_eCommand == AInputCommand_Cancel )
