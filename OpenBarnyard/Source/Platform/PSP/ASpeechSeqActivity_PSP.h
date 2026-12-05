@@ -49,6 +49,12 @@ public:
 		TUINT32 uiCompletePoint;
 	};
 
+	struct OfferEffects
+	{
+		TUINT32 uiSunglassesPoint;
+		TUINT32 uiEnableSquirtPoint;
+	};
+
 	TBOOL Load( const TCHAR* a_szRoot, TUINT a_uiSpeakerMessage = 138 ); // Miles in older conversation packs.
 	TBOOL IsLoaded() const { return m_uiLines != 0; }
 	TBOOL Interact( TBOOL a_bInRange );
@@ -63,6 +69,7 @@ public:
 	const Camera& GetActiveCamera() const { return m_Staging.aCameras[ m_aSpeech[ m_uiLine ].uiSpeaker == 0 ? 1 : 0 ]; }
 	const Completion* GetCompletion() const { return m_bHasCompletion ? &m_Completion : TNULL; }
 	const Offer* GetOffer() const { return m_bHasOffer ? &m_Offer : TNULL; }
+	const OfferEffects& GetOfferEffects() const { return m_OfferEffects; }
 	QuestPoint GetQuestPoint() const;
 	TBOOL HasReachedCompletion() const { return m_ePhase == FADE_EXIT_IN || m_ePhase == COMPLETED; }
 
@@ -90,12 +97,13 @@ private:
 	void ShowLine();
 	void HideSpeech();
 
-	static constexpr TUINT MAX_LINES = 16;
+	static constexpr TUINT MAX_LINES = 32;
 	Speech m_aSpeech[ MAX_LINES ];
 	ASpeechDialog m_Dialog;
 	Staging m_Staging;
 	Completion m_Completion;
 	Offer m_Offer;
+	OfferEffects m_OfferEffects = {};
 	TCHAR m_szRoot[ 72 ];
 	TWCHAR m_wszLine[ 512 ];
 	TFLOAT m_aFadeSeconds[ NUM_FADES ];

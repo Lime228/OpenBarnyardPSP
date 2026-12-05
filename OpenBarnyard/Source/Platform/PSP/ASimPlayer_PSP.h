@@ -30,6 +30,7 @@ public:
 	const TCHAR* GetFailedPath() const { return m_szPath; }
 	const Toshi::TVector4& GetPosition() const { return m_vPosition; }
 	const Toshi::TVector4& GetFacing() const { return m_vFacing; }
+	TBOOL GetUdderPosition( Toshi::TVector4& a_rPosition ) const { return m_Model.GetBonePosition( "cb_udder", a_rPosition ); }
 	TFLOAT GetMeasuredSpeed() const { return m_fMeasuredSpeed; }
 	TUINT GetMotion() const { return m_eMotion; }
 	TUINT GetTerrainContactCount() const { return m_uiTerrainContacts; }

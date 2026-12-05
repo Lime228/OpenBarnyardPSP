@@ -3,6 +3,7 @@
 #include "GameInterface/AGameState.h"
 #include "AApplePieQuest_PSP.h"
 #include "AItemCountHudElement_PSP.h"
+#include "AMilkSquirtProjectileLauncher_PSP.h"
 #include "ARecipeRock_PSP.h"
 #include "ASpeechSeqActivity_PSP.h"
 #include "AShadowManager_PSP.h"
@@ -48,6 +49,8 @@ private:
 	void StageSpeechActors();
 	void RestoreSpeechActors();
 	void CompleteMilesQuest();
+	void AdvanceQuestTier();
+	void ShowSunglassesReward();
 	TBOOL StartQuestOffer();
 	void UpdateQuestOffer();
 	Toshi::TRenderCamera_PSP GetRenderCamera() const;
@@ -59,6 +62,7 @@ private:
 	ASpeechSeqActivity_PSP m_SpeechSequence;
 	ARecipeRock_PSP m_RecipeRocks;
 	AApplePieQuest_PSP m_ApplePie;
+	AMilkSquirtProjectileLauncher_PSP m_MilkSquirt;
 	AItemCountHudElement_PSP m_QuestItemCounter;
 	ASimAnimal_PSP* m_pSpeakingAnimal = TNULL;
 	SavedSpeaker m_SavedPlayer;
@@ -86,6 +90,10 @@ private:
 	TINT m_iQuestOffer = -1;
 	TUINT m_uiRecipeReply = 0;
 	TBOOL m_bKitchenStickHeld = TFALSE;
+	TBOOL m_bCheckedNextTier = TFALSE;
+	TBOOL m_bHasSunglasses = TFALSE;
+	TBOOL m_bSunglassesRewardPending = TFALSE;
+	TBOOL m_bSquirtEnabled = TFALSE;
 	TCHAR m_aszQuestAnimals[ ASpeechSeqActivity_PSP::MAX_TIER_ANIMALS ][ 16 ] = {};
 	TINT m_iRejectedTerrainSection = -1;
 };

@@ -141,6 +141,10 @@ struct AGameRuntimeReport_PSP
 	TUINT uiSimApplePies;
 	TUINT uiSimSackCoins;
 	TBOOL bSimKitchen;
+	TBOOL bSimSunglasses;
+	TBOOL bSimSquirtEnabled;
+	TUINT uiSimMilkShots;
+	TUINT uiSimMilkDraws;
 	TUINT uiSimSkyDraws;
 	TUINT uiSimTreesResident;
 	TUINT uiSimTreesDrawn;

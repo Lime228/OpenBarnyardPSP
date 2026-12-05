@@ -47,6 +47,7 @@ TBOOL ASpeechSeqActivity_PSP::Load( const TCHAR* a_szRoot, TUINT a_uiSpeakerMess
 	m_bHasFades = TFALSE;
 	m_bHasCompletion = TFALSE;
 	m_bHasOffer = TFALSE;
+	m_OfferEffects = {};
 	TStringManager::String8Copy( m_szRoot, a_szRoot, TARRAYSIZE( m_szRoot ) );
 	TCHAR szPath[ 88 ];
 	TStringManager::String8Format( szPath, TARRAYSIZE( szPath ), "%s/dialogue.psmw", m_szRoot );
@@ -58,9 +59,10 @@ TBOOL ASpeechSeqActivity_PSP::Load( const TCHAR* a_szRoot, TUINT a_uiSpeakerMess
 	static_assert( sizeof( Staging ) == 72 );
 	static_assert( sizeof( Completion ) == 60 );
 	static_assert( sizeof( Offer ) == 16 );
+	static_assert( sizeof( OfferEffects ) == 8 );
 	TUINT32 aHeader[ 3 ];
 	TBOOL bRead = pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
-	              aHeader[ 0 ] == 0x574d5350 && aHeader[ 1 ] >= 1 && aHeader[ 1 ] <= 5 &&
+	              aHeader[ 0 ] == 0x574d5350 && aHeader[ 1 ] >= 1 && aHeader[ 1 ] <= 6 &&
 	              aHeader[ 2 ] > 0 && aHeader[ 2 ] <= MAX_LINES;
 	if ( bRead )
 	{
@@ -68,13 +70,15 @@ TBOOL ASpeechSeqActivity_PSP::Load( const TCHAR* a_szRoot, TUINT a_uiSpeakerMess
 		const TSIZE uiStagingBytes = aHeader[ 1 ] >= 2 ? sizeof( Staging ) : 0;
 		const TSIZE uiFadeBytes = aHeader[ 1 ] >= 3 ? sizeof( m_aFadeSeconds ) : 0;
 		const TSIZE uiCompletionBytes = aHeader[ 1 ] == 4 ? sizeof( Completion ) : 0;
-		const TSIZE uiOfferBytes = aHeader[ 1 ] == 5 ? sizeof( Offer ) : 0;
-		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes + uiStagingBytes + uiFadeBytes + uiCompletionBytes + uiOfferBytes &&
+		const TSIZE uiOfferBytes = aHeader[ 1 ] >= 5 ? sizeof( Offer ) : 0;
+		const TSIZE uiEffectsBytes = aHeader[ 1 ] == 6 ? sizeof( OfferEffects ) : 0;
+		bRead = pFile->GetSize() == sizeof( aHeader ) + uiBytes + uiStagingBytes + uiFadeBytes + uiCompletionBytes + uiOfferBytes + uiEffectsBytes &&
 		        pFile->Read( m_aSpeech, uiBytes ) == uiBytes &&
 		        ( uiStagingBytes == 0 || pFile->Read( &m_Staging, uiStagingBytes ) == uiStagingBytes ) &&
 		        ( uiFadeBytes == 0 || pFile->Read( m_aFadeSeconds, uiFadeBytes ) == uiFadeBytes ) &&
 		        ( uiCompletionBytes == 0 || pFile->Read( &m_Completion, uiCompletionBytes ) == uiCompletionBytes ) &&
-		        ( uiOfferBytes == 0 || pFile->Read( &m_Offer, uiOfferBytes ) == uiOfferBytes );
+		        ( uiOfferBytes == 0 || pFile->Read( &m_Offer, uiOfferBytes ) == uiOfferBytes ) &&
+		        ( uiEffectsBytes == 0 || pFile->Read( &m_OfferEffects, uiEffectsBytes ) == uiEffectsBytes );
 	}
 	pFile->Destroy();
 	if ( !bRead )
@@ -110,16 +114,18 @@ TBOOL ASpeechSeqActivity_PSP::Load( const TCHAR* a_szRoot, TUINT a_uiSpeakerMess
 	}
 	if ( aHeader[ 1 ] == 4 && !AValidateMilesCompletion_PSP( m_Completion ) )
 		return TFALSE;
-	if ( aHeader[ 1 ] == 5 && ( m_Offer.uiSpeakerMessage == 0 ||
+	if ( aHeader[ 1 ] >= 5 && ( m_Offer.uiSpeakerMessage == 0 ||
 	     m_Offer.uiSpeakerMessage >= TUINT( ALocaleManager::Interface()->GetNumStrings() ) ||
 	     m_Offer.uiAssignPoint == QUEST_POINT_NONE || m_Offer.uiAssignPoint > QUEST_POINT_COMPLETE ||
 	     m_Offer.uiCompletePoint > QUEST_POINT_COMPLETE ||
 	     ( m_Offer.uiCompletePoint != QUEST_POINT_NONE && m_Offer.uiCompletePoint < m_Offer.uiAssignPoint ) ) )
 		return TFALSE;
+	if ( m_OfferEffects.uiSunglassesPoint > QUEST_POINT_COMPLETE || m_OfferEffects.uiEnableSquirtPoint > QUEST_POINT_COMPLETE )
+		return TFALSE;
 	m_bHasStaging = aHeader[ 1 ] >= 2;
 	m_bHasFades = aHeader[ 1 ] >= 3;
 	m_bHasCompletion = aHeader[ 1 ] == 4;
-	m_bHasOffer = aHeader[ 1 ] == 5;
+	m_bHasOffer = aHeader[ 1 ] >= 5;
 	m_uiSpeakerMessage = m_bHasOffer ? m_Offer.uiSpeakerMessage : a_uiSpeakerMessage;
 	if ( m_uiSpeakerMessage == 0 || m_uiSpeakerMessage >= TUINT( ALocaleManager::Interface()->GetNumStrings() ) )
 		return TFALSE;

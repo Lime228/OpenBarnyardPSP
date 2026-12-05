@@ -4,6 +4,7 @@
 #include "ARenderer_PSP.h"
 #include "GameInterface/AFrontEndMainMenuState2.h"
 #include "GameInterface/AGameStateController.h"
+#include "GameInterface/AMessagePopupState.h"
 #include "Locale/ALocaleManager.h"
 
 #include <File/TFile.h>
@@ -245,6 +246,97 @@ void ASimState_PSP::CompleteMilesQuest()
 	rReport.uiSimQuestAnimals = m_uiNumQuestAnimals;
 }
 
+static TBOOL AIsQuestGiverName_PSP( const TCHAR ( &a_rName )[ 16 ] )
+{
+	for ( TUINT i = 0; i < TARRAYSIZE( a_rName ); i++ )
+	{
+		const TCHAR c = a_rName[ i ];
+		if ( c == '\0' )
+			return i > 0;
+		if ( !( ( c >= 'a' && c <= 'z' ) || ( c >= '0' && c <= '9' ) || c == '_' ) )
+			return TFALSE;
+	}
+	return TFALSE;
+}
+
+void ASimState_PSP::AdvanceQuestTier()
+{
+	if ( m_uiNumQuestAnimals == 0 || m_bCheckedNextTier || m_SpeechSequence.IsActive() ||
+	     m_uiQuestCompletedMask != BITFLAG( m_uiNumQuestAnimals ) - 1 )
+		return;
+
+	m_bCheckedNextTier = TTRUE;
+	const TUINT uiTier = m_uiStoryTier + 1;
+	TCHAR szPath[ 64 ];
+	TStringManager::String8Format( szPath, TARRAYSIZE( szPath ), "local:Data/Interactions/Tier%u/tier.psqt", uiTier );
+	TFile* pFile = TFile::Create( szPath, TFILEMODE_READ | TFILEMODE_NOBUFFER );
+	if ( pFile == TNULL )
+		return;
+	TUINT32 aHeader[ 3 ];
+	TCHAR aszNames[ ASpeechSeqActivity_PSP::MAX_TIER_ANIMALS ][ 16 ];
+	const TBOOL bRead = pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) && aHeader[ 0 ] == 0x54515350 &&
+	                    aHeader[ 1 ] == 1 && aHeader[ 2 ] > 0 && aHeader[ 2 ] <= TARRAYSIZE( aszNames ) &&
+	                    pFile->GetSize() == sizeof( aHeader ) + aHeader[ 2 ] * sizeof( aszNames[ 0 ] ) &&
+	                    pFile->Read( aszNames, aHeader[ 2 ] * sizeof( aszNames[ 0 ] ) ) == aHeader[ 2 ] * sizeof( aszNames[ 0 ] );
+	pFile->Destroy();
+	if ( !bRead )
+	{
+		ASetGameRuntimeFailedPath_PSP( szPath );
+		return;
+	}
+	for ( TUINT i = 0; i < aHeader[ 2 ]; i++ )
+	{
+		if ( !AIsQuestGiverName_PSP( aszNames[ i ] ) )
+		{
+			ASetGameRuntimeFailedPath_PSP( szPath );
+			return;
+		}
+		TStringManager::String8Format( szPath, TARRAYSIZE( szPath ), "local:Data/Interactions/Tier%u/%s/dialogue.psmw", uiTier, aszNames[ i ] );
+		TFile* pOfferFile = TFile::Create( szPath, TFILEMODE_READ | TFILEMODE_NOBUFFER );
+		if ( pOfferFile == TNULL )
+		{
+			ASetGameRuntimeFailedPath_PSP( szPath );
+			return;
+		}
+		pOfferFile->Destroy();
+	}
+
+	for ( ASimAnimal_PSP& rAnimal : m_aQuestAnimals )
+		rAnimal.Unload();
+	for ( TUINT i = 0; i < aHeader[ 2 ]; i++ )
+	{
+		ASimAnimal_PSP& rAnimal = m_aQuestAnimals[ i ];
+		if ( !rAnimal.Load( aszNames[ i ], uiTier, TNULL ) )
+		{
+			ASetGameRuntimeFailedPath_PSP( rAnimal.GetFailedPath() );
+			for ( TUINT j = 0; j < i; j++ )
+				m_aQuestAnimals[ j ].Unload();
+			return;
+		}
+		TStringManager::String8Copy( m_aszQuestAnimals[ i ], aszNames[ i ], sizeof( aszNames[ i ] ) );
+		m_aQuestShadows[ i ] = {};
+	}
+
+	m_SpeechSequence.Close();
+	m_pSpeakingAnimal = TNULL;
+	m_iQuestOffer = -1;
+	m_uiRecipeReply = 0;
+	m_uiStoryTier = uiTier;
+	m_uiNumQuestAnimals = aHeader[ 2 ];
+	m_uiQuestAssignedMask = m_uiQuestCompletedMask = m_uiPigQuestBit = 0;
+	m_bCheckedNextTier = TFALSE;
+}
+
+void ASimState_PSP::ShowSunglassesReward()
+{
+	m_bSunglassesRewardPending = TFALSE;
+	auto* pLocale = ALocaleManager::Interface();
+	auto* pReward = new AMessagePopupState( pLocale->GetString( 326 ), pLocale->GetString( 368 ), TPString8(), TTRUE,
+	                                        AInputCommand_OK, AInputCommand_Empty, AInputCommand_Empty, AInputCommand_Empty,
+	                                        TFALSE, 60.0f, 0 );
+	AGameStateController::GetSingleton()->PushState( pReward );
+}
+
 TBOOL ASimState_PSP::StartQuestOffer()
 {
 	TINT iClosest = -1;
@@ -312,6 +404,20 @@ void ASimState_PSP::UpdateQuestOffer()
 		return;
 	const TUINT32 uiPoint = m_SpeechSequence.GetQuestPoint();
 	const TUINT uiQuestBit = BITFLAG( m_iQuestOffer );
+	if ( uiPoint == ASpeechSeqActivity_PSP::QUEST_POINT_NONE )
+		return;
+	const auto& rEffects = m_SpeechSequence.GetOfferEffects();
+	if ( uiPoint == rEffects.uiSunglassesPoint && !m_bHasSunglasses )
+	{
+		m_bHasSunglasses = m_bSunglassesRewardPending = TTRUE;
+		m_uiLoadingPictures |= BITFLAG( 12 ); // AGiftActivity's sunglasses instruction.
+	}
+	if ( uiPoint == rEffects.uiEnableSquirtPoint && !m_bSquirtEnabled )
+	{
+		m_bSquirtEnabled = TTRUE;
+		if ( !m_MilkSquirt.Load() )
+			ASetGameRuntimeFailedPath_PSP( AMilkSquirtProjectileLauncher_PSP::GetDataPath() );
+	}
 	if ( uiPoint >= pOffer->uiAssignPoint )
 		m_uiQuestAssignedMask |= uiQuestBit;
 	if ( pOffer->uiCompletePoint != ASpeechSeqActivity_PSP::QUEST_POINT_NONE && uiPoint >= pOffer->uiCompletePoint &&
@@ -454,6 +560,8 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	rReport.bSimRecipePage = rReport.bSimApplePieRecipe = TFALSE;
 	rReport.uiSimApples = rReport.uiSimFlour = rReport.uiSimApplePies = rReport.uiSimSackCoins = 0;
 	rReport.bSimKitchen = TFALSE;
+	rReport.bSimSunglasses = rReport.bSimSquirtEnabled = TFALSE;
+	rReport.uiSimMilkShots = rReport.uiSimMilkDraws = 0;
 	rReport.uiSimShadowDraws = rReport.uiSimMarkerDraws = 0;
 	rReport.uiSimFarmObjects = m_WindmillHelper.GetObjectCount();
 	rReport.uiSimFarmDraws = 0;
@@ -499,6 +607,7 @@ void ASimState_PSP::OnRemoval()
 	m_SpeechSequence.Close();
 	m_RecipeRocks.Unload();
 	m_ApplePie.Unload();
+	m_MilkSquirt.Unload();
 	m_QuestItemCounter.Unload();
 	m_WindmillHelper.Unload();
 	m_Shadows.Unload();
@@ -520,6 +629,8 @@ void ASimState_PSP::OnRemoval()
 	rReport.bSimRecipePage = rReport.bSimApplePieRecipe = TFALSE;
 	rReport.uiSimApples = rReport.uiSimFlour = rReport.uiSimApplePies = rReport.uiSimSackCoins = 0;
 	rReport.bSimKitchen = TFALSE;
+	rReport.bSimSunglasses = rReport.bSimSquirtEnabled = TFALSE;
+	rReport.uiSimMilkShots = rReport.uiSimMilkDraws = 0;
 	AUnloadSimWorld_PSP();
 	BaseClass::OnRemoval();
 }
@@ -557,6 +668,12 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	}
 	else if ( bWasFading )
 		SetOverlay( OVERLAY_1 );
+	if ( !m_SpeechSequence.IsActive() && m_bSunglassesRewardPending )
+	{
+		ShowSunglassesReward();
+		return TTRUE;
+	}
+	AdvanceQuestTier();
 
 	const TVector2 vStick = m_vStick;
 	m_vStick = TVector2::VEC_ZERO;
@@ -567,6 +684,7 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 		ASetGameRuntimePhase_PSP( "sim-world-failed" );
 	}
 	const TVector4& rPosition = m_Player.GetPosition();
+	m_MilkSquirt.Update( a_fDeltaTime, m_Player, m_TerrainCollision );
 	if ( !m_SpeechSequence.IsActive() && !m_RecipeRocks.IsPageOpen() &&
 	     m_ApplePie.CheckKitchenEntrance( rPosition, m_ApplePie.GetElement() >= AApplePieQuest_PSP::FLOUR ) )
 	{
@@ -614,6 +732,9 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	rReport.uiSimMilesWelcomeLine = m_pSpeakingAnimal == &m_Miles ? m_SpeechSequence.GetLine() : 0;
 	rReport.uiSimQuestAssignedMask = m_uiQuestAssignedMask;
 	rReport.uiSimQuestCompletedMask = m_uiQuestCompletedMask;
+	rReport.uiSimStoryTier = m_uiStoryTier;
+	rReport.uiSimQuestAnimals = m_uiNumQuestAnimals;
+	rReport.uiSimLoadingPictures = m_uiLoadingPictures;
 	const auto* pOffer = m_SpeechSequence.GetOffer();
 	rReport.iSimQuestOffer = pOffer != TNULL && m_SpeechSequence.IsActive() ? TINT( pOffer->uiQuestIndex ) : -1;
 	rReport.uiSimQuestOfferLine = pOffer != TNULL ? m_SpeechSequence.GetLine() : 0;
@@ -648,6 +769,10 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	rReport.uiSimApplePies = m_ApplePie.GetPies();
 	rReport.uiSimSackCoins = m_ApplePie.GetCoins();
 	rReport.bSimKitchen = m_ApplePie.IsCooking();
+	rReport.bSimSunglasses = m_bHasSunglasses;
+	rReport.bSimSquirtEnabled = m_MilkSquirt.IsLoaded();
+	rReport.uiSimMilkShots = m_MilkSquirt.GetShots();
+	rReport.uiSimMilkDraws = 0;
 	if ( m_ApplePie.IsCooking() )
 	{
 		m_ApplePie.Render( rRenderer, oCamera );
@@ -658,6 +783,7 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	rReport.uiSimFarmDraws = m_WindmillHelper.Render( rRenderer, oCamera );
 	rReport.uiSimRecipeRockDraws = m_RecipeRocks.Render( rRenderer, oCamera );
 	m_ApplePie.Render( rRenderer, oCamera );
+	rReport.uiSimMilkDraws = m_MilkSquirt.Render( rRenderer, oCamera );
 	rReport.uiSimShadowDraws = m_Shadows.Render( m_PlayerShadow, rRenderer, oCamera );
 	if ( m_Miles.IsNearby() && m_Shadows.Render( m_MilesShadow, rRenderer, oCamera ) )
 		rReport.uiSimShadowDraws++;
@@ -751,6 +877,12 @@ TBOOL ASimState_PSP::ProcessCommand( AInputCommand a_eCommand, const TInputInter
 	}
 	if ( m_SpeechSequence.IsActive() )
 	{
+		a_rStopEvents = TTRUE;
+		return TTRUE;
+	}
+	if ( a_eCommand == AInputCommand_Shoot && bPressed && m_MilkSquirt.IsLoaded() && !m_Player.HasAction() )
+	{
+		m_MilkSquirt.Fire();
 		a_rStopEvents = TTRUE;
 		return TTRUE;
 	}
