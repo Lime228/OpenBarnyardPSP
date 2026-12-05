@@ -1011,22 +1011,50 @@ quest complete at its original dialogue points. The report exposes
 
 The kitchen currently uses the original room, camera, localized labels
 and pie model. Chef and pan animation, the original cooking HUD,
-coin objects, cookbook and cocktail rewards, and progression to Tier 3
-remain open. The port uses simplified fruit fall and regrowth, and
+coin objects, and cookbook and cocktail rewards remain open.
+The port uses simplified fruit fall and regrowth, and
 quest state lasts for the current session. CI built the game at
-`fd064ccd`. The current runtime is `Runtime/OriginalApplePieQuest`.
-The preceding executable reached the original legal picture in PPSSPP.
+`fd064ccd`. Its runtime is `Runtime/OriginalApplePieQuest`.
+The executable reached the original legal picture in PPSSPP.
 
 `package_retail_story_scenes.py` processes the full story catalogue in
 one pass. It preserves 323 quest-to-interaction bindings across 84
 definitions, including the original ordered activities and their
-requirements. Of 297 speech bindings, 52 convert to the current
+requirements. Of 297 speech bindings, 55 convert to the current
 conversation format with their original voice cues. The catalogue at
 `Workspace/EnvMain/StoryScenes/story-scenes.json` records the remaining
 camera, staging or event dependencies alongside the source records.
-For example, Pip's scene 439 uses `ConvPoint_PipPost`, the
-`pip_on_corner_post` network goal, a sunglasses reward and the
-`enableplayersquirt` activity.
+
+### Pip Barnyard Secrets and roaming milk squirt
+
+`ConvertRetailStoryTiers.ps1 -Tiers 3,4` bakes the original quest
+givers and offers in one pass. Staging includes Tier 3. The simulation
+reads the next tier's actor table after all three Tier 2 quests complete
+and then streams Pip's original one-mesh model and idle clip.
+
+Scene 439 uses the `ql_a1t03_conv_pip` locator and its own
+`ConvPoint_PipPost` rig. The source resolves the quest locator before
+its fallback `pip_on_corner_post` goal. The baked actor positions
+put Pip in the rig's first slot and the player in the second. The pack
+carries 14 original lines, two QuestVO cues and the authored assignment,
+reward, completion and launcher-enable points.
+
+The sunglasses gift is recorded for the session, displays the original
+localized item name in the PSP message popup, and unlocks loading picture 12.
+Equipping the item and the full reward presentation still need runtime
+support. The PSP's R trigger shoots using the original 0.3-second burst, player ammo and
+recharge settings, four streams at `cb_udder` and five original drop
+models. The PSP simulates one fifth of the original particle rate with a
+48-particle pool. Milk stops at the ground. Unit hits, splashes and launcher
+sound remain open. The report adds `sim_sunglasses`, `sim_squirt_enabled`,
+`sim_milk_shots` and `sim_milk_draws`.
+
+The Tier 4 bake includes Otis and the 17-line introduction, and the story
+batch includes replies 441 and 442. The original task counts six distinct
+animals that the player squirts. Its roaming population, unit hit
+notifications, and counter still need runtime integration before staging
+the tier. The local Tier 3 runtime is `Runtime/OriginalPipQuest`.
+The PSP workflow built its executable at `c7e59017`.
 
 ### EnvMain character shadows, quest marker and fog
 

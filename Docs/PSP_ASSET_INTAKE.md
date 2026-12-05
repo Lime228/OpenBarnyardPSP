@@ -511,6 +511,7 @@ HUD crops after the story, EnvMain, player and QuestVO inventories are ready.
 
 ```powershell
 .\Ports\PSP\Tools\ConvertRetailApplePie.ps1 -TMDLPath <TMDL.exe>
+.\Ports\PSP\Tools\ConvertRetailStoryTiers.ps1 -Tiers 3,4 -TMDLPath <TMDL.exe>
 python Ports/PSP/Tools/package_retail_story_scenes.py --tmdl <TMDL.exe> Game/BarnyardPC/Install Game/BarnyardPC/Workspace
 ```
 
@@ -521,6 +522,9 @@ the counter, ingredients, original kitchen, player clips and eight dialogue
 replies together. The story batch keeps the original story activity and
 requirement parameters, bakes compatible dialogue packs, and lists the
 dependencies for each speech binding that still needs a runtime handler.
+The story-tier script also exports the roaming milk launcher settings, drop
+models and texture when converting Tier 3. Staging reads the tier manifest
+and installs Pip's model, camera positions, dialogue and launcher together.
 
 Host-tool dumps and converted PSP files belong in the ignored workspace:
 
