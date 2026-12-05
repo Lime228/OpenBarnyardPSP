@@ -31,6 +31,7 @@ TBOOL ASimPlayer_PSP::Load( const ASimStart_PSP& a_rStart, TUINT a_uiGender, TUI
 		Unload();
 		return TFALSE;
 	}
+	TStringManager::String8Copy( m_szModelRoot, s_aszRoots[ a_uiGender ], TARRAYSIZE( m_szModelRoot ) );
 	m_szPath[ 0 ] = '\0';
 	return TTRUE;
 }
@@ -81,6 +82,8 @@ void ASimPlayer_PSP::Unload()
 {
 	for ( TAnimationClip_PSP& rClip : m_aClips )
 		rClip.Unload();
+	m_ActionClip.Unload();
+	m_eAction = ACTION_NONE;
 	m_Model.Unload();
 	m_fSpeed = m_fTurnSpeed = m_fMeasuredSpeed = 0.0f;
 	m_uiTerrainContacts = m_uiTerrainSlides = 0;
@@ -89,6 +92,22 @@ void ASimPlayer_PSP::Unload()
 	m_fAnimationTime = 0.0f;
 	m_eMotion = MOTION_IDLE;
 	m_bHasSteering = TFALSE;
+}
+
+TBOOL ASimPlayer_PSP::StartAction( Action a_eAction )
+{
+	if ( a_eAction == ACTION_NONE || HasAction() )
+		return TFALSE;
+	const TCHAR* szAction = a_eAction == ACTION_KICK ? "kick" : "pickup";
+	TCHAR szPath[ 64 ];
+	TStringManager::String8Format( szPath, TARRAYSIZE( szPath ), "%s/%s.panm", m_szModelRoot, szAction );
+	const TAnimationClipFactory_PSP oFactory;
+	if ( !oFactory.CreateAnimationFromFile( m_ActionClip, m_Model.GetSkeleton(), szPath ) )
+		return TFALSE;
+	m_eAction = a_eAction;
+	m_fActionTime = 0.0f;
+	StopMovement();
+	return TTRUE;
 }
 
 void ASimPlayer_PSP::UpdateTurning( TFLOAT a_fStep )
@@ -197,6 +216,15 @@ TBOOL ASimPlayer_PSP::Update( TFLOAT a_fDeltaTime, const TVector2& a_rStick, con
 {
 	if ( !TMath::IsFinite( a_fDeltaTime ) || a_fDeltaTime <= 0.0f )
 		return TTRUE;
+	if ( HasAction() )
+	{
+		const TBOOL bPickup = m_eAction == ACTION_PICKUP;
+		m_fActionTime += a_fDeltaTime * ( bPickup ? 2.0f : 1.0f );
+		if ( m_fActionTime < TFLOAT( m_ActionClip.GetFrameCount() - 1 ) / m_ActionClip.GetSampleRate() )
+			return m_Model.UpdatePose( m_ActionClip, TUINT( m_fActionTime * 1000.0f ) );
+		m_ActionClip.Unload();
+		m_eAction = ACTION_NONE;
+	}
 	if ( m_bHasSteering )
 		UpdateMovement( TMath::Min( a_fDeltaTime, 4.0f / 30.0f ), a_rStick, a_rCamera, a_rCollision );
 

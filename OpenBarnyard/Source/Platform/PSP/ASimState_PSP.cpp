@@ -253,11 +253,12 @@ TBOOL ASimState_PSP::StartQuestOffer()
 	for ( TUINT i = 0; i < m_uiNumQuestAnimals; i++ )
 	{
 		const ASimAnimal_PSP& rAnimal = m_aQuestAnimals[ i ];
-		if ( !rAnimal.IsLoaded() )
+		if ( !rAnimal.IsLoaded() || ( m_uiQuestCompletedMask & BITFLAG( i ) ) != 0 )
 			continue;
 		const TBOOL bAssigned = ( m_uiQuestAssignedMask & BITFLAG( i ) ) != 0;
-		const TUINT uiAnimalReply = bAssigned && TStringManager::String8Compare( m_aszQuestAnimals[ i ], "pig" ) == 0
-		                               ? m_RecipeRocks.GetReply() : 0;
+		TUINT uiAnimalReply = 0;
+		if ( bAssigned && ( m_uiPigQuestBit & BITFLAG( i ) ) != 0 )
+			uiAnimalReply = m_RecipeRocks.GetAcknowledgedElement() ? m_ApplePie.SelectReply() : m_RecipeRocks.GetReply();
 		if ( bAssigned && uiAnimalReply == 0 )
 			continue;
 		const TFLOAT fDistanceSq = TVector4::DistanceSq( m_Player.GetPosition(), rAnimal.GetPosition() );
@@ -289,17 +290,21 @@ TBOOL ASimState_PSP::StartQuestOffer()
 		return TFALSE;
 
 	m_iQuestOffer = iClosest;
-	m_bRecipeReply = uiReply != 0;
+	m_uiRecipeReply = uiReply;
 	m_pSpeakingAnimal = &m_aQuestAnimals[ iClosest ];
 	return TTRUE;
 }
 
 void ASimState_PSP::UpdateQuestOffer()
 {
-	if ( m_bRecipeReply )
+	if ( m_uiRecipeReply )
 	{
-		if ( m_SpeechSequence.GetQuestPoint() == ASpeechSeqActivity_PSP::QUEST_POINT_EXIT_OUT )
+		const TUINT uiPoint = m_SpeechSequence.GetQuestPoint();
+		if ( !m_RecipeRocks.GetAcknowledgedElement() && uiPoint == ASpeechSeqActivity_PSP::QUEST_POINT_EXIT_OUT &&
+		     m_uiRecipeReply == m_RecipeRocks.GetReply() )
 			m_RecipeRocks.AcknowledgeRecipe();
+		if ( m_ApplePie.UpdateReply( m_uiRecipeReply, uiPoint ) )
+			m_uiQuestCompletedMask |= m_uiPigQuestBit;
 		return;
 	}
 	const auto* pOffer = m_SpeechSequence.GetOffer();
@@ -357,6 +362,11 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	if ( !m_RecipeRocks.Load() )
 	{
 		ASetGameRuntimeFailedPath_PSP( ARecipeRock_PSP::GetDataPath() );
+		return TFALSE;
+	}
+	if ( !m_ApplePie.Load() )
+	{
+		ASetGameRuntimeFailedPath_PSP( AApplePieQuest_PSP::GetDataPath() );
 		return TFALSE;
 	}
 	if ( !m_QuestItemCounter.Load() )
@@ -486,6 +496,7 @@ void ASimState_PSP::OnRemoval()
 {
 	m_SpeechSequence.Close();
 	m_RecipeRocks.Unload();
+	m_ApplePie.Unload();
 	m_QuestItemCounter.Unload();
 	m_WindmillHelper.Unload();
 	m_Shadows.Unload();
@@ -511,6 +522,10 @@ void ASimState_PSP::OnRemoval()
 
 TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 {
+	m_ApplePie.Update( a_fDeltaTime, m_TerrainCollision );
+	if ( m_ApplePie.IsCooking() )
+		return BaseClass::OnUpdate( a_fDeltaTime );
+
 	const TBOOL bWasStaged = m_SpeechSequence.UsesStaging();
 	const TBOOL bWasFading = m_SpeechSequence.IsFading();
 	m_SpeechSequence.Update( a_fDeltaTime );
@@ -520,10 +535,14 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	if ( ( m_uiQuestAssignedMask & m_uiPigQuestBit ) != 0 && ( m_uiQuestCompletedMask & m_uiPigQuestBit ) == 0 &&
 	     !m_SpeechSequence.IsActive() && !m_RecipeRocks.IsPageOpen() )
 	{
-		if ( m_RecipeRocks.GetAcknowledgedElement() != 0 )
-			m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::APPLE );
-		else
+		if ( !m_RecipeRocks.GetAcknowledgedElement() )
 			m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::RECIPE_ROCK, m_RecipeRocks.HasRecipe() ? 1 : 0 );
+		else if ( m_ApplePie.GetElement() < AApplePieQuest_PSP::APPLES )
+			m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::APPLE, m_ApplePie.GetApples() );
+		else if ( m_ApplePie.GetElement() < AApplePieQuest_PSP::FLOUR )
+			m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::FLOUR, m_ApplePie.GetFlour() );
+		else
+			m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::NONE );
 	}
 	else
 		m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::NONE );
@@ -544,6 +563,14 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 		ASetGameRuntimePhase_PSP( "sim-world-failed" );
 	}
 	const TVector4& rPosition = m_Player.GetPosition();
+	if ( !m_SpeechSequence.IsActive() && !m_RecipeRocks.IsPageOpen() &&
+	     m_ApplePie.CheckKitchenEntrance( rPosition, m_ApplePie.GetElement() >= AApplePieQuest_PSP::FLOUR ) )
+	{
+		m_Player.StopMovement();
+		m_bKitchenStickHeld = TFALSE;
+		m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::NONE );
+		return BaseClass::OnUpdate( a_fDeltaTime );
+	}
 	if ( !m_Miles.Update( a_fDeltaTime, rPosition ) )
 	{
 		ASetGameRuntimeFailedPath_PSP( "envmain-miles-pose" );
@@ -588,7 +615,7 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 	rReport.uiSimQuestOfferLine = pOffer != TNULL ? m_SpeechSequence.GetLine() : 0;
 	rReport.bSimApplePieRecipe = m_RecipeRocks.HasRecipe();
 	rReport.bSimRecipePage = m_RecipeRocks.IsPageOpen();
-	rReport.uiSimPigQuestElement = m_RecipeRocks.GetAcknowledgedElement();
+	rReport.uiSimPigQuestElement = TMath::Max( m_RecipeRocks.GetAcknowledgedElement(), m_ApplePie.GetElement() );
 	rReport.vSimPlayerPosition = rPosition;
 	rReport.vSimMilesPosition = m_Miles.GetPosition();
 	rReport.vSimCameraPosition.Set( oCamera.aPosition[ 0 ], oCamera.aPosition[ 1 ], oCamera.aPosition[ 2 ], 1.0f );
@@ -612,9 +639,16 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	TRenderInterface_PSP& rRenderer = AGetRenderInterface_PSP();
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	const TRenderCamera_PSP oCamera = GetRenderCamera();
+	if ( m_ApplePie.IsCooking() )
+	{
+		m_ApplePie.Render( rRenderer, oCamera );
+		rReport.uiSimFrames++;
+		return;
+	}
 	ARenderSimWorld_PSP( oCamera, a_fDeltaTime );
 	rReport.uiSimFarmDraws = m_WindmillHelper.Render( rRenderer, oCamera );
 	rReport.uiSimRecipeRockDraws = m_RecipeRocks.Render( rRenderer, oCamera );
+	m_ApplePie.Render( rRenderer, oCamera );
 	rReport.uiSimShadowDraws = m_Shadows.Render( m_PlayerShadow, rRenderer, oCamera );
 	if ( m_Miles.IsNearby() && m_Shadows.Render( m_MilesShadow, rRenderer, oCamera ) )
 		rReport.uiSimShadowDraws++;
@@ -643,6 +677,20 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 TBOOL ASimState_PSP::ProcessCommand( AInputCommand a_eCommand, const TInputInterface::InputEvent* a_pEvent, TBOOL& a_rStopEvents )
 {
 	const TBOOL bPressed = a_pEvent->GetEventType() == TInputInterface::EVENT_TYPE_GONE_DOWN;
+	if ( m_ApplePie.IsCooking() )
+	{
+		if ( a_eCommand == AInputCommand_Move )
+		{
+			const TFLOAT fX = a_pEvent->GetMagnitudeFloat( 0 );
+			if ( !m_bKitchenStickHeld && TMath::Abs( fX ) > 0.55f )
+				m_ApplePie.ProcessCookingCommand( fX < 0.0f ? AInputCommand_Left : AInputCommand_Right );
+			m_bKitchenStickHeld = TMath::Abs( fX ) > 0.4f;
+		}
+		else if ( bPressed )
+			m_ApplePie.ProcessCookingCommand( a_eCommand );
+		a_rStopEvents = TTRUE;
+		return TTRUE;
+	}
 	if ( m_RecipeRocks.IsPageOpen() )
 	{
 		if ( bPressed && ( a_eCommand == AInputCommand_OK || a_eCommand == AInputCommand_Shoot || a_eCommand == AInputCommand_Cancel ) )
@@ -652,6 +700,11 @@ TBOOL ASimState_PSP::ProcessCommand( AInputCommand a_eCommand, const TInputInter
 	}
 	if ( ( a_eCommand == AInputCommand_Interact || ( m_SpeechSequence.IsActive() && a_eCommand == AInputCommand_OK ) ) && bPressed )
 	{
+		if ( m_Player.HasAction() )
+		{
+			a_rStopEvents = TTRUE;
+			return TTRUE;
+		}
 		const TBOOL bWasStaged = m_SpeechSequence.UsesStaging();
 		TBOOL bHandled;
 		if ( m_SpeechSequence.IsActive() )
@@ -668,6 +721,15 @@ TBOOL ASimState_PSP::ProcessCommand( AInputCommand a_eCommand, const TInputInter
 			bHandled = StartQuestOffer();
 		if ( !bHandled && !m_SpeechSequence.IsActive() && a_eCommand == AInputCommand_Interact )
 			bHandled = m_RecipeRocks.Collect( m_Player.GetPosition() );
+		if ( !bHandled && !m_SpeechSequence.IsActive() && a_eCommand == AInputCommand_Interact )
+		{
+			bHandled = m_ApplePie.Interact( m_Player, m_TerrainCollision, m_ApplePie.GetElement() >= AApplePieQuest_PSP::FLOUR );
+			if ( m_ApplePie.IsCooking() )
+			{
+				m_bKitchenStickHeld = TFALSE;
+				m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::NONE );
+			}
+		}
 		if ( bHandled )
 		{
 			m_vStick = TVector2::VEC_ZERO;

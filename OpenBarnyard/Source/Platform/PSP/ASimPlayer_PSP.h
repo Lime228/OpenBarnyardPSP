@@ -10,9 +10,18 @@ class ATerrainCollision_PSP;
 class ASimPlayer_PSP
 {
 public:
+	enum Action
+	{
+		ACTION_NONE,
+		ACTION_KICK,
+		ACTION_PICKUP,
+	};
+
 	TBOOL Load( const ASimStart_PSP& a_rStart, TUINT a_uiGender, TUINT a_uiCostume, const Toshi::TSkinLighting_PSP* a_pLighting );
 	void Unload();
 	void StopMovement() { m_fSpeed = 0.0f; }
+	TBOOL StartAction( Action a_eAction );
+	TBOOL HasAction() const { return m_eAction != ACTION_NONE; }
 	void SetPlacement( const Toshi::TVector4& a_rPosition, const Toshi::TVector4& a_rFacing );
 	TBOOL Update( TFLOAT a_fDeltaTime, const Toshi::TVector2& a_rStick, const Toshi::TRenderCamera_PSP& a_rCamera,
 	              const ATerrainCollision_PSP& a_rCollision );
@@ -62,6 +71,7 @@ private:
 
 	ASimModel_PSP m_Model;
 	Toshi::TAnimationClip_PSP m_aClips[ NUM_MOTIONS ];
+	Toshi::TAnimationClip_PSP m_ActionClip;
 	Toshi::TVector4 m_vPosition;
 	Toshi::TVector4 m_vFacing;
 	Toshi::TVector4 m_vDesiredFacing;
@@ -76,5 +86,8 @@ private:
 	TFLOAT m_fAnimationTime = 0.0f;
 	Motion m_eMotion = MOTION_IDLE;
 	TBOOL m_bHasSteering = TFALSE;
+	Action m_eAction = ACTION_NONE;
+	TFLOAT m_fActionTime = 0.0f;
+	TCHAR m_szModelRoot[ 32 ] = {};
 	TCHAR m_szPath[ 88 ] = {};
 };
