@@ -16,6 +16,7 @@ public:
 	void Unload();
 	void SetLighting( const Toshi::TSkinLighting_PSP* a_pLighting ) { m_pLighting = a_pLighting; }
 	void SetTransform( const Toshi::TVector4& a_rPosition, const Toshi::TVector4& a_rFacing );
+	TBOOL GetBonePosition( const TCHAR* a_szBone, Toshi::TVector4& a_rPosition ) const;
 	TBOOL UpdatePose( const Toshi::TAnimationClip_PSP& a_rClip, TUINT a_uiTimeMilliseconds );
 	TUINT Render( Toshi::TRenderInterface_PSP& a_rRenderer, const Toshi::TRenderCamera_PSP& a_rCamera,
 	              TUINT& a_rLightMapDraws ) const;
@@ -32,4 +33,5 @@ private:
 	Toshi::T2Texture m_aHighlightMaps[ NUM_MESHES ];
 	Toshi::TMatrix44 m_World;
 	const Toshi::TSkinLighting_PSP* m_pLighting = TNULL;
+	TUINT m_uiMeshCount = 0;
 };
