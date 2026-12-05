@@ -1593,14 +1593,42 @@ if ($MainGameScene) {
                         }
                         $destination = Join-Path $runtimePath 'Data\Quests\ApplePieIngredients'
                         New-Item -ItemType Directory -Force -Path $destination | Out-Null
-                        foreach ($fileName in @('count-backing.ptex', 'count-rock.ptex', 'count-apple.ptex', 'count-flour.ptex', 'counter.psih')) {
+                        $ingredientFiles = @('count-backing.ptex', 'count-rock.ptex', 'count-apple.ptex', 'count-flour.ptex', 'counter.psih')
+                        if ($ingredients.gameplay_replies) {
+                            $ingredientFiles += 'gameplay.papi', 'apple.pmes', 'apple.ptex', 'flour.pmes', 'flour.ptex',
+                                                'flour-sack.pmes', 'flour-sack.ptex', 'apple-pie.pmes', 'apple-pie.ptex'
+                            $allReplies = @($recipes.replies) + @($ingredients.gameplay_replies)
+                            if ($ingredients.gameplay_replies.Count -ne 6 -or @($allReplies | Sort-Object -Unique).Count -ne 8) {
+                                throw 'Invalid original apple pie gameplay replies.'
+                            }
+                            foreach ($index in $ingredients.gameplay_replies) {
+                                if ([string]$index -cnotmatch '^[1-9][0-9]{0,3}$') { throw 'Invalid apple pie gameplay reply index.' }
+                                $replyRoot = Join-Path $MainGameDirectory "PigApplePie\$index"
+                                $reply = Get-Content -LiteralPath (Join-Path $replyRoot 'dialogue.json') -Raw | ConvertFrom-Json
+                                if ($reply.quest -cne 'Pig Apple Pie' -or $reply.source_index -ne $index) {
+                                    throw "Invalid original apple pie gameplay reply $index."
+                                }
+                                Copy-OriginalDialogue $reply $replyRoot (Join-Path $runtimePath "Data\Interactions\Tier$tier\pig\$index")
+                            }
+                            foreach ($gender in 'male', 'female') {
+                                foreach ($action in 'kick', 'pickup') {
+                                    $clip = $ingredients.player_actions.$gender.$action.clip.path
+                                    if ($clip -cnotmatch '^clip-[0-9]{3}\.panm$') { throw "Invalid original $gender $action clip." }
+                                    $source = Join-Path $playerRoot "$gender\$clip"
+                                    Copy-Item -LiteralPath $source -Destination (Join-Path $runtimePath "Data\Player\$gender\$action.panm") -Force
+                                }
+                            }
+                            $kitchen = Join-Path (Split-Path -Parent $MainGameDirectory) 'Kitchen\TerrainPack'
+                            Copy-OriginalTerrainPack $kitchen (Join-Path $runtimePath 'Data\Terrain\Kitchen')
+                        }
+                        foreach ($fileName in $ingredientFiles) {
                             $source = Get-Item -LiteralPath (Join-Path $ingredientsRoot $fileName)
                             if ($source.PSIsContainer -or $source.Length -le 0 -or $source.Length -ne $ingredients.files.$fileName) {
-                                throw "Invalid original quest HUD asset $fileName."
+                                throw "Invalid original apple pie asset $fileName."
                             }
                             Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
                         }
-                        Write-Output 'Staged the original apple pie quest counter'
+                        Write-Output 'Staged the original apple pie quest assets'
                     }
                 }
             }
