@@ -124,10 +124,18 @@ void AMilkSquirtProjectileLauncher_PSP::Emit( const ASimPlayer_PSP& a_rPlayer )
 	};
 	for ( const auto& rOffset : s_afOffsets )
 	{
-		const TVector3 vPosition = vUdder.AsVector3() + vRight * rOffset[ 0 ] +
-		                           TVector3( 0.0f, rOffset[ 1 ], 0.0f ) + rFacing * rOffset[ 2 ];
-		TVector3 vVelocity = vAim * ( 1.0f + ARandomMilkVariation_PSP( m_Data.fSpeedVariation ) ) +
-		                     vRight * ARandomMilkVariation_PSP( m_Data.fSideVariation );
+		TVector3 vSide;
+		vSide.Multiply( vRight, rOffset[ 0 ] );
+		TVector3 vForward;
+		vForward.Multiply( rFacing, rOffset[ 2 ] );
+		TVector3 vPosition = vUdder.AsVector3() + vSide + vForward;
+		vPosition.y += rOffset[ 1 ];
+
+		TVector3 vVelocity;
+		vVelocity.Multiply( vAim, 1.0f + ARandomMilkVariation_PSP( m_Data.fSpeedVariation ) );
+		TVector3 vSideVelocity;
+		vSideVelocity.Multiply( vRight, ARandomMilkVariation_PSP( m_Data.fSideVariation ) );
+		vVelocity += vSideVelocity;
 		vVelocity.y += ARandomMilkVariation_PSP( m_Data.fUpVariation );
 		Spawn( vPosition, vVelocity );
 	}
@@ -144,7 +152,9 @@ void AMilkSquirtProjectileLauncher_PSP::Update( TFLOAT a_fDeltaTime, const ASimP
 		if ( rParticle.fLife <= 0.0f )
 			continue;
 		const TFLOAT fPreviousY = rParticle.vPosition.y;
-		rParticle.vPosition = rParticle.vPosition + rParticle.vVelocity * a_fDeltaTime;
+		TVector3 vStep;
+		vStep.Multiply( rParticle.vVelocity, a_fDeltaTime );
+		rParticle.vPosition += vStep;
 		rParticle.vPosition.y += 4.9f * a_fDeltaTime * a_fDeltaTime;
 		rParticle.vVelocity.y += 9.8f * a_fDeltaTime;
 		rParticle.fLife -= a_fDeltaTime;
