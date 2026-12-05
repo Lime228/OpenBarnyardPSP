@@ -941,8 +941,7 @@ their original QuestVO cues. Catalog version 5 carries localized speaker
 names and the script points for quest assignment and completion. The
 shared PSP conversation state loads the offers from `Data/Interactions/Tier2`.
 Ben and Duke complete at their original dialogue cues. Pig's introduction
-assigns the apple pie quest. The recipe rock, ingredients, cooking and
-delivery activities still need their PSP implementations.
+assigns the apple pie quest.
 
 `inventory_retail_quest_bindings.py` joins `story-quests.json` with
 `interactions.json`. It records the activity indices in script order and
@@ -973,8 +972,8 @@ texture and ingredient names. The first collection unlocks apple pie and
 removes the selected rock. When the player returns to Pig, original scene
 428 acknowledges the recipe and completes the first quest element after
 its last line. Scene 429 is the original reminder before collecting it.
-Pickup animation, ingredient models inside the book, subsequent recipes,
-and the later objectives still need runtime integration.
+The rock carry and drop animations, ingredient models inside the book
+and subsequent recipe pages still need runtime integration.
 
 `inventory_retail_regrowth.py` reads the original growth and crate tables
 and resolves fruit slots through the EnvMain tree skeletons.
@@ -987,9 +986,47 @@ clips for both player models, including their authored breakpoints.
 
 The PSP uses the original wooden counter and crop for the current item.
 It shows 0/1 before collecting a recipe and 1/1 after reading it. Pig's
-acknowledgement changes the objective to two apples. Shaking trees,
-kicking sacks, collecting ingredients and cooking still need their cast
-and inventory logic in the PSP runtime.
+acknowledgement changes the objective to two apples. Kicking a fruit tree
+releases apples from its original fruit slots. Kicking a sack uses its
+original flour chance. Use Interact near a landed ingredient to pick it up.
+After collecting each required ingredient, return to Pig to advance the
+objective. The six remaining original replies and their QuestVO cues
+ship with the rock replies.
+
+`ConvertRetailApplePie.ps1` runs the whole conversion from a prepared
+EnvMain and encoded QuestVO cache. It reads the cooking polygon from
+`park2.trb`, takes the authored camera from the kitchen terrain, and
+converts 17 kitchen meshes and 17 textures (473,294 bytes). Staging
+installs all eight replies, both actors' player action clips, the
+ingredients, and the kitchen. The table at `gameplay.papi` binds them.
+
+Enter the kitchen after Pig confirms the flour. Use left/right to pick
+an ingredient, confirm to add it and cancel to undo or leave. Confirm
+again when the pan has three ingredients. Two apples and one flour
+produce the pie regardless of insertion order. Exit the result and
+talk to Pig to deliver it. The scene consumes the pie and marks the
+quest complete at its original dialogue points. The report exposes
+`sim_apples`, `sim_flour`, `sim_apple_pies`, `sim_sack_coins`,
+`sim_kitchen` and `sim_pig_quest_element` for short checks.
+
+The kitchen currently uses the original room, camera, localized labels
+and pie model. Chef and pan animation, the original cooking HUD,
+coin objects, cookbook and cocktail rewards, and progression to Tier 3
+remain open. The port uses simplified fruit fall and regrowth, and
+quest state lasts for the current session. CI built the game at
+`fd064ccd`. The current runtime is `Runtime/OriginalApplePieQuest`.
+The preceding executable reached the original legal picture in PPSSPP.
+
+`package_retail_story_scenes.py` processes the full story catalogue in
+one pass. It preserves 323 quest-to-interaction bindings across 84
+definitions, including the original ordered activities and their
+requirements. Of 297 speech bindings, 52 convert to the current
+conversation format with their original voice cues. The catalogue at
+`Workspace/EnvMain/StoryScenes/story-scenes.json` records the remaining
+camera, staging or event dependencies alongside the source records.
+For example, Pip's scene 439 uses `ConvPoint_PipPost`, the
+`pip_on_corner_post` network goal, a sunglasses reward and the
+`enableplayersquirt` activity.
 
 ### EnvMain character shadows, quest marker and fog
 

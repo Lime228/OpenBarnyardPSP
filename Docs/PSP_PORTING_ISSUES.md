@@ -149,6 +149,9 @@ committed.
 | The apple pie model and HUD backing fail extraction | The model lookup cannot find an outer `apple_pie` key, and the simulation texture library cannot export `Score_Wood_Thin`. | The `applepie` record declares `apple_pie` in its `Unit` properties. The wood backing is in startup `gui_hud_TTL`. | Resolve the declared unit name to its model and read the backing from the startup library. | The batch exports all five models and the four original HUD crops. |
 | The quest counter fails to compile on PSP | The backing offset is undeclared, and the GUI size getters reject a const object. | The PSP class omitted the retained offset and the original size getters are non-const virtual methods. | Store the computed Y offset, and call the existing getters on the GUI root. | CI run `47426414182` identified both compile errors in the new counter. |
 
+| The combined apple pie conversion stopped on the kitchen step | The other packs succeeded, then the nested terrain converter rejected `python` as a missing executable. | The inner converter needs an executable path and Windows can resolve several Python applications. | Resolve the first Python application before invoking the nested tools. | The full wrapper converted and packed the kitchen, then emitted `gameplay.papi`. |
+| The story batch stopped while packing a speech line | `struct.pack` received a non-integer field while assembling the dialogue record. | The retail scripts include speech messages or voice references expressed as symbolic values, while PSMW stores numeric IDs. | Detect unresolved references before packing and report their exact activity indices in the batch manifest. | The batch completed 323 bindings and emitted 52 dialogue packs. |
+
 When a new recurring failure is found, add it here only after the root cause is
 confirmed. Include the validation signal (test, CI run or PSP report), not just
 the attempted change.
