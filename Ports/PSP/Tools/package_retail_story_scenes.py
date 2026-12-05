@@ -26,9 +26,10 @@ def conversation_blocker(sequence: dict, activities: list[dict], actor: str,
         if activity["type"] != "speechseq":
             continue
         props = dict(activity["properties"])
-        if props.get("model", "convpoint_01").casefold() != "convpoint_01":
+        if props.get("model", "convpoint_01").casefold() not in ("convpoint_01", "convpoint_pippost"):
             return f"requires camera rig {props['model']}"
-        if props.get("goal") or props["action"] not in ("camera", "setupactors", "bubble", "resetactors"):
+        if (props.get("goal") not in (None, "pip_on_corner_post")
+                or props["action"] not in ("camera", "setupactors", "bubble", "resetactors")):
             return f"requires speech staging {props.get('goal', props['action'])}"
     if not has_locator:
         return "requires a conversation locator outside the current EnvMain export"

@@ -1186,12 +1186,15 @@ if ($SS01AfterCharacterSetupDirectory) {
 function Copy-OriginalQuestAnimal($animal, $animalRoot) {
     $animalName = $animal.spawn.name
     if ($animalName -cnotmatch '^[a-z0-9_]{1,15}$' -or $animal.spawn.type -cne $animalName -or
-        $animal.spawn.network -cne 'park2' -or $animal.meshes.Count -ne 2 -or $animal.idle -cnotmatch '^clip-[0-9]{3}\.panm$') {
+        $animal.spawn.network -cne 'park2' -or $animal.meshes.Count -notin 1, 2 -or $animal.idle -cnotmatch '^clip-[0-9]{3}\.panm$') {
         throw "Invalid original quest animal manifest for $animalName."
     }
     $sourceRoot = Join-Path $animalRoot $animalName
     $destination = Join-Path $runtimePath "Data\Units\$animalName"
-    $names = @('skeleton.pskl', 'mesh-000.pmes', 'mesh-001.pmes', 'mesh-000.ptex', 'mesh-001.ptex', $animal.idle)
+    $names = @('skeleton.pskl', $animal.idle)
+    for ($i = 0; $i -lt $animal.meshes.Count; $i++) {
+        $names += ('mesh-{0:D3}.pmes' -f $i), ('mesh-{0:D3}.ptex' -f $i)
+    }
     if ($animal.marker_files) { $names += @('exclamation.psmk', 'exclamation.pmes', 'exclamation.ptex') }
     foreach ($name in $names) {
         $source = Get-Item -LiteralPath (Join-Path $sourceRoot $name)
@@ -1204,6 +1207,9 @@ function Copy-OriginalQuestAnimal($animal, $animalRoot) {
         $target = if ($name -ceq $animal.idle) { 'idle.panm' } else { $name }
         Copy-Item -LiteralPath (Join-Path $sourceRoot $name) -Destination (Join-Path $destination $target) -Force
     }
+    $modelDescriptor = Join-Path $destination 'mesh-count.psmc'
+    $descriptor = [byte[]]([Text.Encoding]::ASCII.GetBytes('PSMC') + [BitConverter]::GetBytes([uint32]$animal.meshes.Count))
+    [IO.File]::WriteAllBytes($modelDescriptor, $descriptor)
 }
 
 function Copy-OriginalDialogue($catalog, $directory, $destination) {
@@ -1221,6 +1227,53 @@ function Copy-OriginalDialogue($catalog, $directory, $destination) {
         }
         Copy-Item -LiteralPath $source.FullName -Destination $destination -Force
     }
+}
+
+function Copy-OriginalStoryTier($mainGame, [int] $tier) {
+    $introductions = Join-Path $mainGame "Tier${tier}Introductions"
+    $manifestPath = Join-Path $introductions 'tier.json'
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { return }
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $actors = @($manifest.animals)
+    $index = Get-Item -LiteralPath (Join-Path $introductions 'tier.psqt')
+    if ($manifest.version -ne 1 -or $manifest.tier -ne $tier -or $actors.Count -lt 1 -or $actors.Count -gt 3 -or
+        $index.Length -ne $manifest.bytes -or $index.Length -ne (12 + 16 * $actors.Count)) {
+        throw "Invalid original tier $tier index."
+    }
+    $populationRoot = Join-Path $mainGame "AnimalsTier$tier"
+    $population = Get-Content -LiteralPath (Join-Path $populationRoot 'sim_animals.json') -Raw | ConvertFrom-Json
+    if ($population.version -ne 1 -or $population.source -cne 'Data/Units/AnimalSpawn.trb') {
+        throw "Invalid original tier $tier animal manifest."
+    }
+    $destination = Join-Path $runtimePath "Data\Interactions\Tier$tier"
+    foreach ($actor in $actors) {
+        if ($actor -cnotmatch '^[a-z0-9_]{1,15}$') { throw "Invalid original tier $tier quest giver." }
+        $animals = @($population.animals | Where-Object { $_.spawn.name -ceq $actor -and $_.spawn.absolute_tier -eq $tier })
+        if ($animals.Count -ne 1 -or -not $animals[0].marker_files) { throw "Missing original tier $tier quest giver $actor." }
+        $offerRoot = Join-Path $introductions $actor
+        $offer = Get-Content -LiteralPath (Join-Path $offerRoot 'dialogue.json') -Raw | ConvertFrom-Json
+        if ($offer.quest -cne $animals[0].spawn.quest -or -not $offer.offer) { throw "Invalid original tier $tier offer for $actor." }
+        Copy-OriginalQuestAnimal $animals[0] $populationRoot
+        Copy-OriginalDialogue $offer $offerRoot (Join-Path $destination $actor)
+    }
+    if ($tier -eq 3) {
+        $milk = Join-Path $mainGame 'MilkSquirt'
+        $launcher = Get-Content -LiteralPath (Join-Path $milk 'launcher.json') -Raw | ConvertFrom-Json
+        if ($launcher.version -ne 1 -or $launcher.source -cne 'Data/MilkParticles/SimMilk.trb' -or
+            $launcher.models.Count -lt 1 -or $launcher.models.Count -gt 5) { throw 'Invalid original milk launcher manifest.' }
+        $milkDestination = Join-Path $runtimePath 'Data\Units\MilkSquirt'
+        New-Item -ItemType Directory -Force -Path $milkDestination | Out-Null
+        $files = @('launcher.psmq', 'drops.ptex') + @(for ($i = 0; $i -lt $launcher.models.Count; $i++) { "drop-$i.pmes" })
+        foreach ($name in $files) {
+            $source = Get-Item -LiteralPath (Join-Path $milk $name)
+            if ($source.PSIsContainer -or $source.Length -le 0 -or $source.Length -ne $launcher.files.$name) {
+                throw "Invalid original milk launcher asset $name."
+            }
+            Copy-Item -LiteralPath $source.FullName -Destination $milkDestination -Force
+        }
+    }
+    Copy-Item -LiteralPath $index.FullName -Destination $destination -Force
+    Write-Output "Staged original tier $tier quest givers and offers: $($actors -join ', ')"
 }
 
 function Copy-OriginalTerrainPack($directory, $destination) {
@@ -1633,6 +1686,7 @@ if ($MainGameScene) {
                 }
             }
         }
+        Copy-OriginalStoryTier $MainGameDirectory 3
         $destination = Join-Path $runtimePath 'Data\Interactions\MilesWelcome'
         Copy-OriginalDialogue $catalog $welcome $destination
         Write-Output "Staged $($catalog.lines) original Miles Welcome dialogue lines"

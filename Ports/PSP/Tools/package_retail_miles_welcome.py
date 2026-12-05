@@ -21,6 +21,7 @@ from package_retail_instruction_pictures import original_pictures
 
 STAGING_BONES = ("char_01", "char_02", "cam_c01_a01", "targ_c01_a01", "cam_c01_a02", "targ_c01_a02")
 QUEST_NAME = "Miles Welcome"
+MAX_LINES = 32
 
 
 def prepare_completion(quests: Path, unlocks: list[str]) -> dict:
@@ -49,8 +50,16 @@ def prepare_offer(activities: list[dict], quest_name: str, speaker_message: int,
     boundaries = (*fade_indices[:2], speech_indices[-1], *fade_indices[2:])
     # These boundaries match the PSP conversation states from the first fade out to the end.
     offer = {"quest_index": quest_index, "speaker_message": speaker_message, "assign_point": 0, "complete_point": 0}
+    effects = {}
     for i, activity in enumerate(activities):
         props = dict(activity["properties"])
+        point = 1 + sum(i > boundary for boundary in boundaries)
+        if (activity["type"] == "gift" and props.get("itemtype") == "sunglasses"
+                and props.get("receiver") == "secondary" and props.get("count") == 1 and props.get("genitem") is True):
+            effects["sunglasses_point"] = point
+        if (activity["type"] == "functioncall" and props.get("table") == "amiscfunctions"
+                and props.get("function") == "enableplayersquirt" and props.get("arguments") == [True]):
+            effects["enable_squirt_point"] = point
         if activity["type"] != "quest" or props.get("name") != quest_name:
             continue
         if speech_indices[0] <= i <= speech_indices[-1]:
@@ -58,22 +67,34 @@ def prepare_offer(activities: list[dict], quest_name: str, speaker_message: int,
         field = {None: "assign_point", "completed": "complete_point"}.get(props.get("forcestate"))
         if not field or offer[field]:
             raise ValueError(f"unsupported or duplicate quest action in {quest_name}")
-        offer[field] = 1 + sum(i > boundary for boundary in boundaries)
+        offer[field] = point
     if not offer["assign_point"] or (offer["complete_point"] and offer["complete_point"] < offer["assign_point"]):
         raise ValueError(f"invalid assignment or completion in {quest_name}")
+    if effects:
+        offer["effects"] = effects
     return offer
 
 
-def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Path, locator_name: str) -> dict:
+def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Path, locator_name: str,
+                    activities: list[dict]) -> dict:
     locators, _ = load_locator_dump(locator_source)
     locator, = [entry for entry in locators if entry["name"].casefold() == locator_name.casefold()]
-    source = retail_file(install, "Data/Models/ConvPoint_01.trb")
+    cameras = [dict(activity["properties"]) for activity in activities if activity["type"] == "speechseq"]
+    rig_names = {props.get("model", "convpoint_01").casefold() for props in cameras if props["action"] == "camera"}
+    rig_name, = rig_names or {"convpoint_01"}
+    rigs = {"convpoint_01": "ConvPoint_01.trb", "convpoint_pippost": "ConvPoint_PipPost.trb"}
+    if rig_name not in rigs:
+        raise ValueError(f"unsupported original speech camera rig {rig_name}")
+    source = retail_file(install, f"Data/Models/{rigs[rig_name]}")
     rig = run_export(tool, "-psp-animation-info", source, scratch / "convpoint.json")
     bones = {bone["name"].casefold(): bone for bone in rig["skeleton"]}
     original = multiply(GLOBAL_LOCATOR_TRANSFORM, quaternion_matrix(locator["rotation"], locator["position"]))
     # ASpeechSeqActivity takes -locator.up for the heading. SetYaw applies
     # yaw - 90 degrees about Y followed by the rig's +90 degrees about X.
-    yaw = math.atan2(-original[1][0], -original[1][2]) - math.pi / 2.0
+    # The post rig has model index 2. The original helper leaves its yaw at zero.
+    yaw = -math.pi / 2.0
+    if rig_name == "convpoint_01":
+        yaw += math.atan2(-original[1][0], -original[1][2])
     sine, cosine = math.sin(yaw), math.cos(yaw)
     rotation = [[cosine, 0, -sine, 0], [0, 1, 0, 0], [sine, 0, cosine, 0], original[3]]
     matrix = multiply(rotation, GLOBAL_LOCATOR_TRANSFORM)
@@ -83,6 +104,9 @@ def prepare_staging(tool: Path, install: Path, locator_source: Path, scratch: Pa
         if translation[3] != 1.0:
             raise ValueError(f"invalid original conversation rig bone {name}")
         positions[name] = transform_basis(matrix, translation)[:3]
+    if rig_name == "convpoint_pippost":
+        # The original inserts Pip in actor slot one, then the player.
+        positions["char_01"], positions["char_02"] = positions["char_02"], positions["char_01"]
     return {"locator": locator["name"], "rig": source.relative_to(install).as_posix(), "positions": positions}
 
 
@@ -98,13 +122,13 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
                         and dict(entry["properties"]).get("trigger") == "player"]
     else:
         interaction, = [entry for entry in data["interactions"] if entry["source_index"] == source_index]
+    activities = [data["activities"][i] for i in interaction["activity_indices"]]
     speech = []
     fades_before_speech = []
     fades_after_speech = []
     loading_picture_unlocks = []
     completes_quest = False
-    for index in interaction["activity_indices"]:
-        activity = data["activities"][index]
+    for index, activity in zip(interaction["activity_indices"], activities, strict=True):
         props = dict(activity["properties"])
         if activity["type"] == "fade":
             duration = float(props["time"])
@@ -132,8 +156,8 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
         if type(message) is not int or type(cue) is not int:
             raise ValueError(f"unresolved original dialogue message or voice cue in activity {index}")
         speech.append((message, cue, int(props["category"] == "secondary")))
-    if not speech or len(speech) > 16:
-        raise ValueError("invalid original Miles Welcome line count")
+    if not speech or len(speech) > MAX_LINES:
+        raise ValueError(f"unsupported original speech line count {len(speech)}")
     for fades in (fades_before_speech, fades_after_speech):
         if [fade["direction"] for fade in fades] != ["out", "in"]:
             raise ValueError("expected a fade out and in on each side of the original conversation")
@@ -147,18 +171,17 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
     if speaker_message:
         if not staging_sources or completion:
             raise ValueError("a quest offer requires authored staging and its own catalogue version")
-        offer = prepare_offer([data["activities"][i] for i in interaction["activity_indices"]],
-                              quest_name, speaker_message, quest_index)
+        offer = prepare_offer(activities, quest_name, speaker_message, quest_index)
 
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="miles-welcome-", dir=output) as name:
         scratch = Path(name)
-        staging = prepare_staging(*staging_sources, scratch, locator_name) if staging_sources else None
+        staging = prepare_staging(*staging_sources, scratch, locator_name, activities) if staging_sources else None
         version = 3 if staging else 1
         if completion:
             version = 4
         if offer:
-            version = 5
+            version = 6 if offer.get("effects") else 5
         payload = struct.pack("<4sII", b"PSMW", version, len(speech))
         payload += b"".join(struct.pack("<IiI", *entry) for entry in speech)
         if staging:
@@ -171,6 +194,8 @@ def package(inventory: Path, encoded_audio: Path, output: Path,
         if offer:
             payload += struct.pack("<IIII", offer["quest_index"], offer["speaker_message"],
                                    offer["assign_point"], offer["complete_point"])
+            if effects := offer.get("effects"):
+                payload += struct.pack("<II", effects.get("sunglasses_point", 0), effects.get("enable_squirt_point", 0))
         (scratch / "dialogue.psmw").write_bytes(payload)
         files = {"dialogue.psmw": len(payload)}
         for cue in sorted({cue for _, cue, _ in speech if cue >= 0}):
@@ -201,10 +226,11 @@ def package_tier_introductions(args: argparse.Namespace, staging: tuple[Path, Pa
     args.output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="quest-unit-types-", dir=args.output) as directory:
         units = dict(main_properties(run_export(tool, "-psp-properties", unit_types, Path(directory) / "units.json")))
+    actors = []
     for quest in selected["quests"]:
         definition = definitions[quest]
         actor = dict(definition["properties"])["quest_giver"]
-        if not actor.isascii() or not actor.replace("_", "").isalnum():
+        if not actor.isascii() or actor != actor.lower() or not actor.replace("_", "").isalnum() or len(actor) > 15:
             raise ValueError(f"invalid quest giver folder name {actor!r}")
         locator = f"ql_a{selected['act']}t{selected['tier']:02}_conv_{actor}"
         unit = dict(units[actor]["properties"])["Unit"]
@@ -213,6 +239,17 @@ def package_tier_introductions(args: argparse.Namespace, staging: tuple[Path, Pa
                          quest_name=quest, locator_name=locator, speaker_message=speaker_message,
                          quest_index=definition["source_index"])
         print(f"Packaged {report['lines']} original lines for {quest}")
+        actors.append(actor)
+    if not 1 <= len(actors) <= 3 or len(actors) != len(set(actors)):
+        raise ValueError("the PSP tier needs one to three distinct original quest givers")
+    index = struct.pack("<4sII", b"PSQT", 1, len(actors))
+    index += b"".join(struct.pack("<16s", actor.encode("ascii")) for actor in actors)
+    with tempfile.TemporaryDirectory(prefix="story-tier-", dir=args.output) as directory:
+        pending = Path(directory) / "tier.psqt"
+        pending.write_bytes(index)
+        manifest = {"version": 1, "tier": args.introductions_tier, "animals": actors, "bytes": len(index)}
+        (pending.parent / "tier.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        publish_outputs([(pending, args.output / pending.name), (pending.parent / "tier.json", args.output / "tier.json")])
 
 
 def package_quest_followups(args: argparse.Namespace, staging: tuple[Path, Path, Path]) -> None:
@@ -258,7 +295,7 @@ if __name__ == "__main__":
     parser.add_argument("--locators", type=Path)
     parser.add_argument("--quests", type=Path, help="original story quest catalogue for the tier transition")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--introductions-tier", type=int, choices=(2,), help="batch the original tier 2 quest offers by actor")
+    mode.add_argument("--introductions-tier", type=int, help="batch the original tier quest offers by actor")
     mode.add_argument("--followups-of", help="batch supported conversation packs for an assigned quest")
     parser.add_argument("inventory", type=Path)
     parser.add_argument("encoded_audio", type=Path)
