@@ -301,6 +301,13 @@ void ASimState_PSP::AdvanceQuestTier()
 		pOfferFile->Destroy();
 	}
 
+	if ( uiTier == 4 && ( !m_OtisPestSquirt.Load() ||
+	     !m_QuestItemCounter.LoadSquirtCounter( m_OtisPestSquirt.GetIconWidth(), m_OtisPestSquirt.GetIconHeight(), m_OtisPestSquirt.GetRequired() ) ) )
+	{
+		m_OtisPestSquirt.Unload();
+		ASetGameRuntimeFailedPath_PSP( AOtisPestSquirt_PSP::GetDataPath() );
+		return;
+	}
 	for ( ASimAnimal_PSP& rAnimal : m_aQuestAnimals )
 		rAnimal.Unload();
 	for ( TUINT i = 0; i < aHeader[ 2 ]; i++ )
@@ -320,7 +327,7 @@ void ASimState_PSP::AdvanceQuestTier()
 	m_SpeechSequence.Close();
 	m_pSpeakingAnimal = TNULL;
 	m_iQuestOffer = -1;
-	m_uiRecipeReply = 0;
+	m_uiQuestReply = 0;
 	m_uiStoryTier = uiTier;
 	m_uiNumQuestAnimals = aHeader[ 2 ];
 	m_uiQuestAssignedMask = m_uiQuestCompletedMask = m_uiPigQuestBit = 0;
@@ -351,6 +358,8 @@ TBOOL ASimState_PSP::StartQuestOffer()
 		TUINT uiAnimalReply = 0;
 		if ( bAssigned && ( m_uiPigQuestBit & BITFLAG( i ) ) != 0 )
 			uiAnimalReply = m_RecipeRocks.GetAcknowledgedElement() ? m_ApplePie.SelectReply() : m_RecipeRocks.GetReply();
+		else if ( bAssigned && IsOtisQuestActive() )
+			uiAnimalReply = m_OtisPestSquirt.GetReply();
 		if ( bAssigned && uiAnimalReply == 0 )
 			continue;
 		const TFLOAT fDistanceSq = TVector4::DistanceSq( m_Player.GetPosition(), rAnimal.GetPosition() );
@@ -371,7 +380,8 @@ TBOOL ASimState_PSP::StartQuestOffer()
 	else
 		TStringManager::String8Format( szRoot, TARRAYSIZE( szRoot ), "local:Data/Interactions/Tier%u/%s",
 		                             m_uiStoryTier, m_aszQuestAnimals[ iClosest ] );
-	const TBOOL bLoaded = uiReply != 0 ? m_SpeechSequence.Load( szRoot, m_RecipeRocks.GetSpeakerMessage() ) :
+	const TUINT uiSpeaker = IsOtisQuestActive() ? m_OtisPestSquirt.GetSpeakerMessage() : m_RecipeRocks.GetSpeakerMessage();
+	const TBOOL bLoaded = uiReply != 0 ? m_SpeechSequence.Load( szRoot, uiSpeaker ) :
 	                                    m_SpeechSequence.Load( szRoot );
 	if ( !bLoaded )
 	{
@@ -382,20 +392,27 @@ TBOOL ASimState_PSP::StartQuestOffer()
 		return TFALSE;
 
 	m_iQuestOffer = iClosest;
-	m_uiRecipeReply = uiReply;
+	m_uiQuestReply = uiReply;
 	m_pSpeakingAnimal = &m_aQuestAnimals[ iClosest ];
 	return TTRUE;
 }
 
 void ASimState_PSP::UpdateQuestOffer()
 {
-	if ( m_uiRecipeReply )
+	if ( m_uiQuestReply )
 	{
 		const TUINT uiPoint = m_SpeechSequence.GetQuestPoint();
+		if ( m_uiStoryTier == 4 )
+		{
+			if ( IsOtisQuestActive() && m_uiQuestReply == m_OtisPestSquirt.GetSuccessReply() &&
+			     uiPoint == ASpeechSeqActivity_PSP::QUEST_POINT_COMPLETE )
+				m_uiQuestCompletedMask |= BITFLAG( m_iQuestOffer );
+			return;
+		}
 		if ( !m_RecipeRocks.GetAcknowledgedElement() && uiPoint == ASpeechSeqActivity_PSP::QUEST_POINT_EXIT_OUT &&
-		     m_uiRecipeReply == m_RecipeRocks.GetReply() )
+		     m_uiQuestReply == m_RecipeRocks.GetReply() )
 			m_RecipeRocks.AcknowledgeRecipe();
-		if ( m_ApplePie.UpdateReply( m_uiRecipeReply, uiPoint ) )
+		if ( m_ApplePie.UpdateReply( m_uiQuestReply, uiPoint ) )
 			m_uiQuestCompletedMask |= m_uiPigQuestBit;
 		return;
 	}
@@ -419,13 +436,22 @@ void ASimState_PSP::UpdateQuestOffer()
 			ASetGameRuntimeFailedPath_PSP( AMilkSquirtProjectileLauncher_PSP::GetDataPath() );
 	}
 	if ( uiPoint >= pOffer->uiAssignPoint )
+	{
+		if ( m_uiStoryTier == 4 && ( m_uiQuestAssignedMask & uiQuestBit ) == 0 )
+			m_OtisPestSquirt.Begin();
 		m_uiQuestAssignedMask |= uiQuestBit;
+	}
 	if ( pOffer->uiCompletePoint != ASpeechSeqActivity_PSP::QUEST_POINT_NONE && uiPoint >= pOffer->uiCompletePoint &&
 	     ( m_uiQuestCompletedMask & uiQuestBit ) == 0 )
 	{
 		m_uiQuestCompletedMask |= uiQuestBit;
 		m_aQuestAnimals[ m_iQuestOffer ].Unload();
 	}
+}
+
+TBOOL ASimState_PSP::IsOtisQuestActive() const
+{
+	return m_uiStoryTier == 4 && m_OtisPestSquirt.IsLoaded() && m_uiQuestAssignedMask != 0 && m_uiQuestCompletedMask == 0;
 }
 
 TRenderCamera_PSP ASimState_PSP::GetRenderCamera() const
@@ -562,6 +588,7 @@ TBOOL ASimState_PSP::Create( TUINT a_uiGender, TUINT a_uiCostume )
 	rReport.bSimKitchen = TFALSE;
 	rReport.bSimSunglasses = rReport.bSimSquirtEnabled = TFALSE;
 	rReport.uiSimMilkShots = rReport.uiSimMilkDraws = 0;
+	rReport.uiSimSquirtedAnimals = rReport.uiSimSquirtRequired = rReport.uiSimFarmAnimalDraws = 0;
 	rReport.uiSimShadowDraws = rReport.uiSimMarkerDraws = 0;
 	rReport.uiSimFarmObjects = m_WindmillHelper.GetObjectCount();
 	rReport.uiSimFarmDraws = 0;
@@ -608,6 +635,7 @@ void ASimState_PSP::OnRemoval()
 	m_RecipeRocks.Unload();
 	m_ApplePie.Unload();
 	m_MilkSquirt.Unload();
+	m_OtisPestSquirt.Unload();
 	m_QuestItemCounter.Unload();
 	m_WindmillHelper.Unload();
 	m_Shadows.Unload();
@@ -631,6 +659,7 @@ void ASimState_PSP::OnRemoval()
 	rReport.bSimKitchen = TFALSE;
 	rReport.bSimSunglasses = rReport.bSimSquirtEnabled = TFALSE;
 	rReport.uiSimMilkShots = rReport.uiSimMilkDraws = 0;
+	rReport.uiSimSquirtedAnimals = rReport.uiSimSquirtRequired = rReport.uiSimFarmAnimalDraws = 0;
 	AUnloadSimWorld_PSP();
 	BaseClass::OnRemoval();
 }
@@ -659,6 +688,8 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 		else
 			m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::NONE );
 	}
+	else if ( IsOtisQuestActive() && !m_SpeechSequence.IsActive() && !m_RecipeRocks.IsPageOpen() )
+		m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::SQUIRTED, m_OtisPestSquirt.GetCount() );
 	else
 		m_QuestItemCounter.SetCount( AItemCountHudElement_PSP::NONE );
 	if ( m_SpeechSequence.IsFading() )
@@ -684,7 +715,6 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 		ASetGameRuntimePhase_PSP( "sim-world-failed" );
 	}
 	const TVector4& rPosition = m_Player.GetPosition();
-	m_MilkSquirt.Update( a_fDeltaTime, m_Player, m_TerrainCollision );
 	if ( !m_SpeechSequence.IsActive() && !m_RecipeRocks.IsPageOpen() &&
 	     m_ApplePie.CheckKitchenEntrance( rPosition, m_ApplePie.GetElement() >= AApplePieQuest_PSP::FLOUR ) )
 	{
@@ -726,6 +756,11 @@ TBOOL ASimState_PSP::OnUpdate( TFLOAT a_fDeltaTime )
 		if ( rAnimal.IsNearby() )
 			m_Shadows.Update( m_aQuestShadows[ i ], rAnimal.GetPosition(), rAnimal.GetFacing(), m_TerrainCollision );
 	}
+	if ( !m_OtisPestSquirt.Update( a_fDeltaTime, rPosition, m_TerrainCollision, m_Shadows ) )
+		ASetGameRuntimeFailedPath_PSP( m_OtisPestSquirt.GetFailedPath() );
+	AMilkSquirtProjectileLauncher_PSP::Target aTargets[ AOtisPestSquirt_PSP::MAX_RESIDENT ];
+	const TUINT uiTargets = IsOtisQuestActive() && !m_SpeechSequence.IsActive() ? m_OtisPestSquirt.GetTargets( aTargets ) : 0;
+	m_OtisPestSquirt.RecordHits( m_MilkSquirt.Update( a_fDeltaTime, m_Player, m_TerrainCollision, aTargets, uiTargets ) );
 	AGameRuntimeReport_PSP& rReport = AGetGameRuntimeReport_PSP();
 	rReport.uiSimUpdates++;
 	rReport.uiSimMilesPoseUpdates = m_Miles.GetPoseUpdates();
@@ -773,6 +808,9 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	rReport.bSimSquirtEnabled = m_MilkSquirt.IsLoaded();
 	rReport.uiSimMilkShots = m_MilkSquirt.GetShots();
 	rReport.uiSimMilkDraws = 0;
+	rReport.uiSimSquirtedAnimals = m_OtisPestSquirt.GetCount();
+	rReport.uiSimSquirtRequired = m_OtisPestSquirt.GetRequired();
+	rReport.uiSimFarmAnimalDraws = 0;
 	if ( m_ApplePie.IsCooking() )
 	{
 		m_ApplePie.Render( rRenderer, oCamera );
@@ -784,6 +822,7 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	rReport.uiSimRecipeRockDraws = m_RecipeRocks.Render( rRenderer, oCamera );
 	m_ApplePie.Render( rRenderer, oCamera );
 	rReport.uiSimMilkDraws = m_MilkSquirt.Render( rRenderer, oCamera );
+	rReport.uiSimFarmAnimalDraws = m_OtisPestSquirt.Render( rRenderer, oCamera, m_Shadows );
 	rReport.uiSimShadowDraws = m_Shadows.Render( m_PlayerShadow, rRenderer, oCamera );
 	if ( m_Miles.IsNearby() && m_Shadows.Render( m_MilesShadow, rRenderer, oCamera ) )
 		rReport.uiSimShadowDraws++;
@@ -799,7 +838,8 @@ void ASimState_PSP::OnRender( TFLOAT a_fDeltaTime )
 	{
 		TUINT uiLightMaps = 0;
 		rReport.uiSimQuestAnimalDraws += m_aQuestAnimals[ i ].Render( rRenderer, oCamera, uiLightMaps );
-		if ( !m_SpeechSequence.IsActive() && ( m_uiQuestAssignedMask & BITFLAG( i ) ) == 0 )
+		if ( !m_SpeechSequence.IsActive() && ( ( m_uiQuestAssignedMask & BITFLAG( i ) ) == 0 ||
+		     ( IsOtisQuestActive() && m_OtisPestSquirt.GetReply() == m_OtisPestSquirt.GetSuccessReply() ) ) )
 			rReport.uiSimMarkerDraws += m_aQuestAnimals[ i ].RenderMarker( rRenderer, oCamera );
 	}
 	if ( rReport.bSimFogActive )

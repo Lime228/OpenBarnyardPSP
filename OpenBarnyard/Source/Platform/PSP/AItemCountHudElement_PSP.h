@@ -13,6 +13,7 @@ public:
 		RECIPE_ROCK,
 		APPLE,
 		FLOUR,
+		SQUIRTED,
 		NUM_ITEMS,
 		NONE = NUM_ITEMS
 	};
@@ -20,6 +21,7 @@ public:
 	static const TCHAR* GetDataPath();
 	~AItemCountHudElement_PSP() { Unload(); }
 	TBOOL Load();
+	TBOOL LoadSquirtCounter( TUINT a_uiWidth, TUINT a_uiHeight, TUINT a_uiRequired );
 	void Unload();
 	void SetCount( Item a_eItem, TUINT a_uiCount = 0 );
 	void Render( Toshi::TRenderInterface_PSP& a_rRenderer ) const;

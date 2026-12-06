@@ -108,7 +108,7 @@ void AWriteGameRuntimeReport_PSP()
 	const TINT iLength = std::snprintf(
 		s_aReportBuffer_PSP,
 		TARRAYSIZE( s_aReportBuffer_PSP ),
-		"version=40\n"
+		"version=41\n"
 		"phase=%s\n"
 		"engine=%d\n"
 		"application=%d\n"
@@ -264,6 +264,9 @@ void AWriteGameRuntimeReport_PSP()
 		"sim_squirt_enabled=%d\n"
 		"sim_milk_shots=%u\n"
 		"sim_milk_draws=%u\n"
+		"sim_squirted_animals=%u\n"
+		"sim_squirt_required=%u\n"
+		"sim_farm_animal_draws=%u\n"
 		"sim_sky_draws=%u\n"
 		"sim_trees_resident=%u\n"
 		"sim_trees_drawn=%u\n"
@@ -494,6 +497,9 @@ void AWriteGameRuntimeReport_PSP()
 		TINT( s_GameRuntimeReport_PSP.bSimSquirtEnabled ),
 		s_GameRuntimeReport_PSP.uiSimMilkShots,
 		s_GameRuntimeReport_PSP.uiSimMilkDraws,
+		s_GameRuntimeReport_PSP.uiSimSquirtedAnimals,
+		s_GameRuntimeReport_PSP.uiSimSquirtRequired,
+		s_GameRuntimeReport_PSP.uiSimFarmAnimalDraws,
 		s_GameRuntimeReport_PSP.uiSimSkyDraws,
 		s_GameRuntimeReport_PSP.uiSimTreesResident,
 		s_GameRuntimeReport_PSP.uiSimTreesDrawn,

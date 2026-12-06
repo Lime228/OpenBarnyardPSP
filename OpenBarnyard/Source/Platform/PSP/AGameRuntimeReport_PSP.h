@@ -145,6 +145,9 @@ struct AGameRuntimeReport_PSP
 	TBOOL bSimSquirtEnabled;
 	TUINT uiSimMilkShots;
 	TUINT uiSimMilkDraws;
+	TUINT uiSimSquirtedAnimals;
+	TUINT uiSimSquirtRequired;
+	TUINT uiSimFarmAnimalDraws;
 	TUINT uiSimSkyDraws;
 	TUINT uiSimTreesResident;
 	TUINT uiSimTreesDrawn;

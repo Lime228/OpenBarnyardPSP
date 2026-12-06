@@ -208,6 +208,7 @@ project "OpenBarnyardPSPGameSlice"
 		"../../OpenBarnyard/Source/Platform/PSP/ARecipeRock_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/AApplePieQuest_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/AMilkSquirtProjectileLauncher_PSP.cpp",
+		"../../OpenBarnyard/Source/Platform/PSP/AOtisPestSquirt_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/AItemCountHudElement_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ASkyDome_PSP.cpp",
 		"../../OpenBarnyard/Source/Platform/PSP/ASoundManager_PSP.cpp",

@@ -4,6 +4,7 @@
 #include "AApplePieQuest_PSP.h"
 #include "AItemCountHudElement_PSP.h"
 #include "AMilkSquirtProjectileLauncher_PSP.h"
+#include "AOtisPestSquirt_PSP.h"
 #include "ARecipeRock_PSP.h"
 #include "ASpeechSeqActivity_PSP.h"
 #include "AShadowManager_PSP.h"
@@ -53,6 +54,7 @@ private:
 	void ShowSunglassesReward();
 	TBOOL StartQuestOffer();
 	void UpdateQuestOffer();
+	TBOOL IsOtisQuestActive() const;
 	Toshi::TRenderCamera_PSP GetRenderCamera() const;
 
 	Toshi::TSkinLighting_PSP m_Lighting;
@@ -63,6 +65,7 @@ private:
 	ARecipeRock_PSP m_RecipeRocks;
 	AApplePieQuest_PSP m_ApplePie;
 	AMilkSquirtProjectileLauncher_PSP m_MilkSquirt;
+	AOtisPestSquirt_PSP m_OtisPestSquirt;
 	AItemCountHudElement_PSP m_QuestItemCounter;
 	ASimAnimal_PSP* m_pSpeakingAnimal = TNULL;
 	SavedSpeaker m_SavedPlayer;
@@ -88,7 +91,7 @@ private:
 	TUINT m_uiQuestCompletedMask = 0;
 	TUINT m_uiPigQuestBit = 0;
 	TINT m_iQuestOffer = -1;
-	TUINT m_uiRecipeReply = 0;
+	TUINT m_uiQuestReply = 0;
 	TBOOL m_bKitchenStickHeld = TFALSE;
 	TBOOL m_bCheckedNextTier = TFALSE;
 	TBOOL m_bHasSunglasses = TFALSE;

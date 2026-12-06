@@ -17,6 +17,7 @@ static constexpr const TCHAR* s_aszItemIcons_PSP[] = {
 	"local:Data/Quests/ApplePieIngredients/count-rock.ptex",
 	"local:Data/Quests/ApplePieIngredients/count-apple.ptex",
 	"local:Data/Quests/ApplePieIngredients/count-flour.ptex",
+	"local:Data/Quests/OtisPestSquirt/count-squirted.ptex",
 };
 
 const TCHAR* AItemCountHudElement_PSP::GetDataPath()
@@ -34,23 +35,27 @@ TBOOL AItemCountHudElement_PSP::Load()
 	static_assert( TARRAYSIZE( s_aszItemIcons_PSP ) == NUM_ITEMS );
 	static_assert( sizeof( Icon ) == 12 );
 	TUINT32 aHeader[ 4 ];
-	const TBOOL bRead = pFile->GetSize() == sizeof( aHeader ) + sizeof( m_aSizes ) &&
+	const TSIZE uiRecipeSizes = SQUIRTED * sizeof( Icon );
+	const TBOOL bRead = pFile->GetSize() == sizeof( aHeader ) + uiRecipeSizes &&
 	                    pFile->Read( aHeader, sizeof( aHeader ) ) == sizeof( aHeader ) &&
 	                    aHeader[ 0 ] == 0x48495350 && aHeader[ 1 ] == 1 &&
-	                    pFile->Read( m_aSizes, sizeof( m_aSizes ) ) == sizeof( m_aSizes );
+	                    pFile->Read( m_aSizes, uiRecipeSizes ) == uiRecipeSizes;
 	pFile->Destroy();
 	if ( !bRead || aHeader[ 2 ] == 0 || aHeader[ 2 ] > 512 || aHeader[ 3 ] == 0 || aHeader[ 3 ] > 512 )
 		return TFALSE;
-	for ( const Icon& rIcon : m_aSizes )
+	for ( TUINT i = 0; i < SQUIRTED; i++ )
+	{
+		const Icon& rIcon = m_aSizes[ i ];
 		if ( rIcon.uiWidth == 0 || rIcon.uiWidth > 512 || rIcon.uiHeight == 0 || rIcon.uiHeight > 512 ||
 		     rIcon.uiRequired == 0 || rIcon.uiRequired > 99 )
 			return TFALSE;
+	}
 
 	const TTextureFactory_PSP oFactory;
 	if ( !oFactory.CreateTextureFromFile( m_Backing, s_szCountBacking_PSP ) ||
 	     aHeader[ 2 ] > m_Backing.GetWidth() || aHeader[ 3 ] > m_Backing.GetHeight() )
 		return TFALSE;
-	for ( TUINT i = 0; i < NUM_ITEMS; i++ )
+	for ( TUINT i = 0; i < SQUIRTED; i++ )
 		if ( !oFactory.CreateTextureFromFile( m_aIcons[ i ], s_aszItemIcons_PSP[ i ] ) ||
 		     m_aSizes[ i ].uiWidth > m_aIcons[ i ].GetWidth() || m_aSizes[ i ].uiHeight > m_aIcons[ i ].GetHeight() )
 			return TFALSE;
@@ -71,6 +76,22 @@ TBOOL AItemCountHudElement_PSP::Load()
 	AGUI2::GetRootElement()->AddChildTail( m_Text );
 	m_Text.Hide();
 	m_bLoaded = TTRUE;
+	return TTRUE;
+}
+
+TBOOL AItemCountHudElement_PSP::LoadSquirtCounter( TUINT a_uiWidth, TUINT a_uiHeight, TUINT a_uiRequired )
+{
+	const TTextureFactory_PSP oFactory;
+	T2Texture& rTexture = m_aIcons[ SQUIRTED ];
+	if ( !m_bLoaded || !a_uiWidth || !a_uiHeight || !a_uiRequired ||
+	     !oFactory.CreateTextureFromFile( rTexture, s_aszItemIcons_PSP[ SQUIRTED ] ) )
+		return TFALSE;
+	if ( a_uiWidth > rTexture.GetWidth() || a_uiHeight > rTexture.GetHeight() )
+	{
+		rTexture.Unload();
+		return TFALSE;
+	}
+	m_aSizes[ SQUIRTED ] = { a_uiWidth, a_uiHeight, a_uiRequired };
 	return TTRUE;
 }
 
