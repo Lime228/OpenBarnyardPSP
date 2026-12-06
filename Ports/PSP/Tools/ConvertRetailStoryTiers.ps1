@@ -33,4 +33,10 @@ foreach ($tier in ($Tiers | Sort-Object -Unique)) {
         & $PythonPath (Join-Path $PSScriptRoot 'package_retail_milk_squirt.py') --tmdl $TMDLPath $install (Join-Path $mainGame 'MilkSquirt')
         if ($LASTEXITCODE -ne 0) { throw 'Original roaming milk launcher conversion failed.' }
     }
+    if ($tier -eq 4) {
+        & $PythonPath (Join-Path $PSScriptRoot 'package_retail_story_scenes.py') --tmdl $TMDLPath $install $workspace
+        if ($LASTEXITCODE -ne 0) { throw 'Original story dialogue conversion failed.' }
+        & $PythonPath (Join-Path $PSScriptRoot 'package_retail_otis_squirt.py') --tmdl $TMDLPath $install $workspace
+        if ($LASTEXITCODE -ne 0) { throw 'Original Otis Pest Squirting conversion failed.' }
+    }
 }

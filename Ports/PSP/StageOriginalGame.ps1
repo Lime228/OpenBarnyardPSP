@@ -1183,14 +1183,14 @@ if ($SS01AfterCharacterSetupDirectory) {
     }
 }
 
-function Copy-OriginalQuestAnimal($animal, $animalRoot) {
+function Copy-OriginalQuestAnimal($animal, $animalRoot, $destinationRoot = (Join-Path $runtimePath 'Data\Units')) {
     $animalName = $animal.spawn.name
     if ($animalName -cnotmatch '^[a-z0-9_]{1,15}$' -or $animal.spawn.type -cne $animalName -or
         $animal.spawn.network -cne 'park2' -or $animal.meshes.Count -notin 1, 2 -or $animal.idle -cnotmatch '^clip-[0-9]{3}\.panm$') {
         throw "Invalid original quest animal manifest for $animalName."
     }
     $sourceRoot = Join-Path $animalRoot $animalName
-    $destination = Join-Path $runtimePath "Data\Units\$animalName"
+    $destination = Join-Path $destinationRoot $animalName
     $names = @('skeleton.pskl', $animal.idle)
     for ($i = 0; $i -lt $animal.meshes.Count; $i++) {
         $names += ('mesh-{0:D3}.pmes' -f $i), ('mesh-{0:D3}.ptex' -f $i)
@@ -1270,6 +1270,35 @@ function Copy-OriginalStoryTier($mainGame, [int] $tier) {
                 throw "Invalid original milk launcher asset $name."
             }
             Copy-Item -LiteralPath $source.FullName -Destination $milkDestination -Force
+        }
+    }
+    if ($tier -eq 4) {
+        $questRoot = Join-Path $mainGame 'OtisPestSquirt'
+        $quest = Get-Content -LiteralPath (Join-Path $questRoot 'pest-squirt.json') -Raw | ConvertFrom-Json
+        if ($quest.version -ne 1 -or $actors.Count -ne 1 -or $actors[0] -cne 'otis' -or
+            $quest.actors.Count -lt 6 -or $quest.actors.Count -gt 16 -or $quest.replies.Count -ne 2) {
+            throw 'Invalid original Otis Pest Squirting pack.'
+        }
+        $questDestination = Join-Path $runtimePath 'Data\Quests\OtisPestSquirt'
+        New-Item -ItemType Directory -Force -Path $questDestination | Out-Null
+        foreach ($name in 'pest-squirt.psop', 'count-squirted.ptex') {
+            $source = Get-Item -LiteralPath (Join-Path $questRoot $name)
+            if ($source.PSIsContainer -or $source.Length -le 0 -or $source.Length -ne $quest.files.$name) {
+                throw "Invalid original Otis quest asset $name."
+            }
+            Copy-Item -LiteralPath $source.FullName -Destination $questDestination -Force
+        }
+        $farmAnimals = Join-Path $runtimePath 'Data\Units\FarmAnimals'
+        foreach ($actor in $quest.actors) { Copy-OriginalQuestAnimal $actor.assets $questRoot $farmAnimals }
+        foreach ($reply in $quest.replies) {
+            if ($reply -cnotmatch '^Tier4/[0-9]+/([0-9]+)$') { throw 'Invalid original Otis reply path.' }
+            $scene = [int]$Matches[1]
+            $replyRoot = Join-Path (Join-Path $mainGame 'StoryScenes') $reply
+            $offer = Get-Content -LiteralPath (Join-Path $replyRoot 'dialogue.json') -Raw | ConvertFrom-Json
+            if ($offer.quest -cne 'Otis Pest Squirting' -or $offer.source_index -ne $scene) {
+                throw "Invalid original Otis reply $scene."
+            }
+            Copy-OriginalDialogue $offer $replyRoot (Join-Path $destination "otis\$scene")
         }
     }
     Copy-Item -LiteralPath $index.FullName -Destination $destination -Force
@@ -1687,6 +1716,7 @@ if ($MainGameScene) {
             }
         }
         Copy-OriginalStoryTier $MainGameDirectory 3
+        Copy-OriginalStoryTier $MainGameDirectory 4
         $destination = Join-Path $runtimePath 'Data\Interactions\MilesWelcome'
         Copy-OriginalDialogue $catalog $welcome $destination
         Write-Output "Staged $($catalog.lines) original Miles Welcome dialogue lines"

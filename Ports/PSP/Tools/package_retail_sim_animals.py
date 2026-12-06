@@ -48,7 +48,7 @@ def bake_marker(tool: Path, install: Path, actor: str, output: Path, scratch: Pa
     return ["exclamation.pmes", "exclamation.ptex", "exclamation.psmk"]
 
 
-def bake_animal(tool: Path, install: Path, spawn: dict, output: Path) -> dict:
+def bake_animal(tool: Path, install: Path, spawn: dict, output: Path, *, with_marker: bool = True) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     actor = spawn["type"]
     with tempfile.TemporaryDirectory(prefix="animal-", dir=output) as directory:
@@ -79,14 +79,20 @@ def bake_animal(tool: Path, install: Path, spawn: dict, output: Path) -> dict:
                                                           dump["skeleton"])
 
         animation_sets = [entry["properties"] for key, entry in declaration if key == "NamedAnimationSet"]
-        default, = [entry for entry in animation_sets if dict(entry)["Name"] == "default"]
-        names = {dict(entry["properties"])["Name"]: dict(entry["properties"])["ExportedName"]
-                 for key, entry in default if key == "NamedAnimation"}
+        names = {}
+        for animation_set in animation_sets:
+            if dict(animation_set)["Name"] != "default":
+                continue
+            for key, entry in animation_set:
+                if key == "NamedAnimation":
+                    properties = dict(entry["properties"])
+                    if "ExportedName" in properties:
+                        names[properties["Name"]] = properties["ExportedName"]
         idle = clips[names["idle_lp"].casefold()]["path"]
         names_on_disk = [geometry["skeleton"], *[clip["path"] for clip in clips.values()]]
         for mesh in geometry["meshes"]:
             names_on_disk.extend((mesh["path"], mesh["texture_file"]))
-        marker_files = bake_marker(tool, install, actor, output, scratch)
+        marker_files = bake_marker(tool, install, actor, output, scratch) if with_marker else []
         names_on_disk.extend(marker_files)
         return {
             "spawn": spawn, "model": model.relative_to(install).as_posix(),
