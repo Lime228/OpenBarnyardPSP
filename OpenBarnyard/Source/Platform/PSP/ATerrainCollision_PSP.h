@@ -28,6 +28,7 @@ public:
 	GroundedMove MoveGrounded( const Toshi::TVector4& a_rPosition, const Toshi::TVector4& a_rFacing, TFLOAT a_fDistance,
 	                           TFLOAT a_fRadius, Toshi::TVector4& a_rTarget, TINT& a_riTreeLocator ) const;
 	TFLOAT GetCameraDistance( const Toshi::TVector4& a_rPivot, const Toshi::TVector4& a_rDirection, TFLOAT a_fDistance ) const;
+	TFLOAT GetProjectileDistance( const Toshi::TVector4& a_rStart, const Toshi::TVector4& a_rDirection, TFLOAT a_fDistance ) const;
 	TUINT GetPackCount() const { return m_uiPacks; }
 	TUINT GetCatalogMask() const { return m_uiCatalogCount == MAX_CATALOG_CELLS ? ~0U : ( 1U << m_uiCatalogCount ) - 1; }
 	TUINT GetActivePackMask() const { return m_uiActivePackMask; }

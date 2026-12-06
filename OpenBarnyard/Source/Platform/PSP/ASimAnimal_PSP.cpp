@@ -137,23 +137,28 @@ TBOOL ASimAnimal_PSP::Load( const TCHAR* a_szName, TUINT a_uiTier, const TSkinLi
 			return TFALSE;
 	}
 
-	const TSIZE uiPathCapacity = TARRAYSIZE( m_szPath );
 	TCHAR szRoot[ 40 ];
 	TStringManager::String8Format( szRoot, TARRAYSIZE( szRoot ), "local:Data/Units/%s", a_szName );
-	if ( !m_Model.LoadRig( szRoot, m_szPath, uiPathCapacity ) )
+	return LoadModel( szRoot, oStart.vPosition, oStart.vFacing, bHasMarker, a_pLighting );
+}
+
+TBOOL ASimAnimal_PSP::LoadModel( const TCHAR* a_szRoot, const TVector4& a_rPosition, const TVector4& a_rFacing,
+                                 TBOOL a_bHasMarker, const TSkinLighting_PSP* a_pLighting )
+{
+	Unload();
+	const TSIZE uiPathCapacity = TARRAYSIZE( m_szPath );
+	if ( !m_Model.LoadRig( a_szRoot, m_szPath, uiPathCapacity ) )
 	{
 		Unload();
 		return TFALSE;
 	}
-	m_vPosition = oStart.vPosition;
-	m_vFacing = oStart.vFacing;
-	m_Model.SetTransform( m_vPosition, m_vFacing );
+	SetPlacement( a_rPosition, a_rFacing );
 	m_Model.SetLighting( a_pLighting );
 	const TAnimationClipFactory_PSP oFactory;
-	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/idle.panm", szRoot );
+	TStringManager::String8Format( m_szPath, uiPathCapacity, "%s/idle.panm", a_szRoot );
 	if ( !oFactory.CreateAnimationFromFile( m_Idle, m_Model.GetSkeleton(), m_szPath ) || !m_Idle.IsLooping() ||
-	     !m_Model.LoadMeshes( szRoot, m_szPath, uiPathCapacity ) || !m_Model.UpdatePose( m_Idle, 0 ) ||
-	     ( bHasMarker && !LoadMarker( szRoot ) ) )
+	     !m_Model.LoadMeshes( a_szRoot, m_szPath, uiPathCapacity ) || !m_Model.UpdatePose( m_Idle, 0 ) ||
+	     ( a_bHasMarker && !LoadMarker( a_szRoot ) ) )
 	{
 		Unload();
 		return TFALSE;

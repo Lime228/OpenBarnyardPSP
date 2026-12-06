@@ -6,6 +6,8 @@ class ASimAnimal_PSP
 {
 public:
 	TBOOL Load( const TCHAR* a_szName, TUINT a_uiTier, const Toshi::TSkinLighting_PSP* a_pLighting );
+	TBOOL LoadModel( const TCHAR* a_szRoot, const Toshi::TVector4& a_rPosition, const Toshi::TVector4& a_rFacing,
+	                 TBOOL a_bHasMarker = TFALSE, const Toshi::TSkinLighting_PSP* a_pLighting = TNULL );
 	void Unload();
 	void SetPlacement( const Toshi::TVector4& a_rPosition, const Toshi::TVector4& a_rFacing );
 	TBOOL Update( TFLOAT a_fDeltaTime, const Toshi::TVector4& a_rPlayerPosition );

@@ -704,6 +704,13 @@ ATerrainCollision_PSP::GroundedMove ATerrainCollision_PSP::MoveGrounded( const T
 	return ResolveGroundedHeight( a_rTarget, a_rFacing, a_fRadius ) ? eMove : GROUNDED_UNSUPPORTED;
 }
 
+TFLOAT ATerrainCollision_PSP::GetProjectileDistance( const TVector4& a_rStart, const TVector4& a_rDirection, TFLOAT a_fDistance ) const
+{
+	TVector4 vNormal;
+	CollideSweptSphere( a_rStart, 0.05f, a_rDirection, a_fDistance, vNormal, TFALSE );
+	return a_fDistance;
+}
+
 TFLOAT ATerrainCollision_PSP::GetCameraDistance( const TVector4& a_rPivot, const TVector4& a_rDirection, TFLOAT a_fDistance ) const
 {
 	TFLOAT fDistance = a_fDistance;
