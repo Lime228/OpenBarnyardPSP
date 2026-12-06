@@ -1028,7 +1028,7 @@ camera, staging or event dependencies alongside the source records.
 ### Pip Barnyard Secrets and roaming milk squirt
 
 `ConvertRetailStoryTiers.ps1 -Tiers 3,4` bakes the original quest
-givers and offers in one pass. Staging includes Tier 3. The simulation
+givers and offers in one pass. Staging includes both tiers. The simulation
 reads the next tier's actor table after all three Tier 2 quests complete
 and then streams Pip's original one-mesh model and idle clip.
 
@@ -1045,16 +1045,35 @@ Equipping the item and the full reward presentation still need runtime
 support. The PSP's R trigger shoots using the original 0.3-second burst, player ammo and
 recharge settings, four streams at `cb_udder` and five original drop
 models. The PSP simulates one fifth of the original particle rate with a
-48-particle pool. Milk stops at the ground. Unit hits, splashes and launcher
-sound remain open. The report adds `sim_sunglasses`, `sim_squirt_enabled`,
+48-particle pool. The report adds `sim_sunglasses`, `sim_squirt_enabled`,
 `sim_milk_shots` and `sim_milk_draws`.
 
-The Tier 4 bake includes Otis and the 17-line introduction, and the story
-batch includes replies 441 and 442. The original task counts six distinct
-animals that the player squirts. Its roaming population, unit hit
-notifications, and counter still need runtime integration before staging
-the tier. The local Tier 3 runtime is `Runtime/OriginalPipQuest`.
-The PSP workflow built its executable at `c7e59017`.
+### Otis Pest Squirting
+
+After Pip, the next tier streams Otis at his original Tier 4 spawn. The
+17-line offer starts the task. The original `Animal_Squirted` counter
+starts at 0/6 and counts each animal once. Reply 441 reminds the player
+of the task. After six distinct hits, reply 442 completes it at its
+original post-fade cue.
+
+`package_retail_otis_squirt.py` retains the source requirement and
+selects 12 named daytime farm animals from `AnimalSpawn.trb`. Actors use
+stable points in their authored `park2` areas or their exact named goals.
+Area placements snap to the streamed terrain. Three nearby animals can
+be resident at a time. Hit identity uses the original roster entry, so
+unloading and reloading a model preserves the counter. Milk tests a
+swept capsule hit using the authored body dimensions and the roaming
+projectile's original expanding radius. Terrain limits the sweep before
+it tests an animal. The report exposes `sim_squirted_animals`,
+`sim_squirt_required` and `sim_farm_animal_draws`.
+
+The farm actors idle at the sampled positions. Roaming AI, animal reaction
+animations, splashes, launcher sound, and Otis's payout animation still
+need runtime support. The local package is `Runtime/OriginalOtisQuest`.
+The [PSP workflow](https://github.com/Lime228/OpenBarnyardPSP/actions/runs/47625429212)
+built its executable at `9c381397`. Tier 5 has three converted quest givers.
+The Pig and Miles offers end their speech by chaining into gameplay
+activities, so they omit the usual exit fades.
 
 ### EnvMain character shadows, quest marker and fog
 

@@ -523,8 +523,9 @@ replies together. The story batch keeps the original story activity and
 requirement parameters, bakes compatible dialogue packs, and lists the
 dependencies for each speech binding that still needs a runtime handler.
 The story-tier script also exports the roaming milk launcher settings, drop
-models and texture when converting Tier 3. Staging reads the tier manifest
-and installs Pip's model, camera positions, dialogue and launcher together.
+models and texture when converting Tier 3. Tier 4 bakes the original
+animal counter, 12 farm actors, and player-triggered replies. Staging reads
+the tier manifests and installs each complete pack.
 
 Host-tool dumps and converted PSP files belong in the ignored workspace:
 
